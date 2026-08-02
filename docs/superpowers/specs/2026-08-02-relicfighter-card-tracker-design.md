@@ -127,16 +127,16 @@ On **End turn**, the app presents a confirm sheet listing what it believes shoul
 happen, each line individually editable or dismissible:
 
 ```
+Purify ×1 → removes 2 debuffs
 −1 stack:  Slippery, Power Up ×2 → ×1
 Cooldowns: Tail Throw 2 → 1
 Disease ×2 → 10 damage
-Purify ×1 → removes 2 debuffs
 ```
 
-The player accepts or edits, then the turn advances. This is deliberate: several
-rule interactions in the source documents are ambiguous, and the app must not
-silently invent a ruling. It also means the open questions below never block
-development.
+Steps are listed in resolution order: Purify, then stack decay, then Disease. The
+player accepts or edits, then the turn advances. The sheet exists because the app
+must never silently apply a ruling the players disagree with — every line is
+theirs to change.
 
 ## Assist mode (optional, off by default)
 
@@ -156,10 +156,13 @@ Hit resolution follows the documented rules:
 - Block chance = 25% base + 25% per Block stack, reduced by the attack's unblockable %
 - 100% unblockable against 100% block sets block to 0% **and removes all Block stacks**
 - Dodge from Camouflage (25%/stack) and Invisible (50%/stack), reduced by undodgable %
-- Accuracy grants 25% per stack to bypass Block and Camouflage/Invisible
+- Accuracy grants 25% per stack to bypass Block and Dodge — Camouflage is just a dodge source, not a separate category
+- Damage multipliers are **additive**: 20 base with Power Up ×2 and Tired ×1 is 20 × (1 + 0.50 − 0.25) = 25
 
 Charge accrual: +15 using an ability, +10 on a successful M1, +2 per 10 damage
 dealt, +2 per 10 damage taken, +10 healing, +25 reviving. Ult resets charge to 0.
+Damage charge counts only damage actually dealt — overkill past 0 HP grants
+nothing. Every ultimate costs 100 charge.
 
 ## Roster editor
 
@@ -219,17 +222,23 @@ Vitest against the pure domain layer:
 
 UI receives light smoke tests only: the app renders, a battle starts, an action commits.
 
-## Open rules questions
+## Rules rulings
 
-Recorded as rulings needed from the game's designer. None block implementation —
-the turn-start confirm sheet and editable assist output absorb all of them.
+Answered by the game's designer on 2026-08-02. These are settled, not defaults.
 
-1. Monkey's ultimate is documented as both "Ult: 100 Charge" and "Ult has 75 charge"
-2. Damage multipliers — Power Up 25%, Frenzy 5%, Resonance 10%, Marked 10%, Tired −25% — do they stack additively or multiplicatively?
-3. Ordering at turn start between stack decay, Disease damage and Purify
-4. Factory New grants "10% damage on the next turn" — does it decay like a normal stack?
-5. Kai's deployment bonus — should it apply automatically from team size, or be toggled manually?
+1. **Ultimate cost** — every ultimate costs **100** charge. The "75 charge" line on Monkey is stale.
+2. **Damage multipliers add.** Power Up 25%, Frenzy 5%, Resonance 10%, Marked 10%, Tired −25% sum into one multiplier: 20 base with Power Up ×2 and Tired ×1 is 20 × (1 + 0.50 − 0.25) = 25.
+3. **Purify resolves first at turn start**, before stack decay and before Disease. Purify therefore reads its pre-decay stack count, and a debuff it strips never decays or ticks that turn. Full order: **Purify → stack decay → Disease**.
+4. **Disease damage is a percentage** of max HP: 5% per stack, computed from post-decay stacks.
+5. **Factory New decays** like any other stack.
+6. **Accuracy bypasses Dodge.** Camouflage is not a separate bypass category — it raises the target's dodge multiplier, and Accuracy counters dodge as a whole.
+7. **100% unblockable against 100% block yields 0% block**, and clears the target's Block stacks.
+8. **Charge scales with damage actually dealt.** Overkill grants nothing: 15 damage onto a unit with 6 HP remaining charges both sides for 6, not 15.
 
-Until answered, the app defaults to: additive multipliers, decay before Disease
-before Purify, Factory New decaying normally, Kai's bonus applied automatically
-from team size — each surfaced in the confirm sheet so it can be overridden.
+Slippery and Electrified being mechanically identical ("10% chance to miss your
+turn" per stack) is intentional. They stay as two separate effects.
+
+One question remains open and does not block anything: whether Kai's deployment
+bonus should apply automatically from team size or be toggled by hand. The app
+applies it automatically and surfaces it in the confirm sheet, where it can be
+overridden.

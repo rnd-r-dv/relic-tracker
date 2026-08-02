@@ -17,7 +17,15 @@
 - Spec source of truth: `docs/superpowers/specs/2026-08-02-relicfighter-card-tracker-design.md`.
 - Approved visual reference: `.superpowers/brainstorm/38500-1785632006/content/relic-hybrid.html` (gilded relic skin, corner vines, per-character accents).
 - Commits use the repo's own git identity — never pass `-c user.name` / `-c user.email`.
-- Documented defaults for the spec's open rules questions, all overridable in the UI: damage multipliers stack **additively**; turn start order is **decay → Disease → Purify**; Disease deals **5% of max HP per stack**; Factory New decays like a normal stack; Monkey's ult costs **100** charge.
+- Designer rulings, settled 2026-08-02 — implement these exactly, and still surface them in the confirm sheet so players can override a single turn:
+  - Turn start resolves **Purify → stack decay → Disease**. Purify reads pre-decay stacks; a debuff Purify strips never decays or ticks that turn.
+  - Disease deals **5% of max HP per stack**, from post-decay stacks.
+  - Damage multipliers stack **additively**.
+  - Factory New decays like a normal stack.
+  - Every ultimate costs **100** charge (`ultMax: 100` for all six characters).
+  - Charge scales with damage **actually dealt** — overkill past 0 HP grants nothing.
+  - Accuracy bypasses Dodge; Camouflage is a dodge source, not a separate bypass category.
+  - Slippery and Electrified are intentionally identical. Ship both.
 
 ## File Structure
 
@@ -309,7 +317,7 @@ export const BUILTIN_EFFECTS: EffectDef[] = [
   { ...base, id: 'block', name: 'Block', kind: 'buff',
     perStackText: 'Increases block chance by 25%.' },
   { ...base, id: 'accuracy', name: 'Accuracy', kind: 'buff',
-    perStackText: '25% chance to bypass Block and Camouflage.' },
+    perStackText: '25% chance to bypass Block and Dodge.' },
   { ...base, id: 'slippery', name: 'Slippery', kind: 'debuff',
     perStackText: '10% chance to miss your turn.' },
   { ...base, id: 'invisible', name: 'Invisible', kind: 'buff',
@@ -1042,7 +1050,7 @@ git commit -m "feat: add effect stack operations with caster scoping"
 - Consumes: `Combatant` from Task 2.
 - Produces:
   - `CHARGE_RULES` — the documented constants.
-  - `chargeForDamage(amount: number): number` — +2 per full 10 damage.
+  - `chargeForDamage(amount: number): number` — +2 per full 10 damage. Callers pass damage **actually dealt**, never the requested amount; the reducer is what clips overkill.
   - `addCharge(c: Combatant, amount: number): Combatant` — clamped to `[0, ultMax]`.
   - `resetCharge(c: Combatant): Combatant`
   - `isUltReady(c: Combatant): boolean`
@@ -1165,13 +1173,13 @@ The app never silently applies turn-start rules. It proposes an editable list of
 - Test: `src/domain/turnStart.test.ts`
 
 **Interfaces:**
-- Consumes: `BattleState`, `Combatant` from Task 2; `Registry` from Task 3; `stacksOf` from Task 5.
+- Consumes: `BattleState`, `Combatant` from Task 2; `Registry` from Task 3; `stacksOf` and `removeDebuffs` from Task 5.
 - Produces:
   - `type TurnStartStep` — a discriminated union of `decay`, `cooldown`, `damage`, `removeDebuffs`, each carrying a `label` for display.
   - `proposeTurnStart(state: BattleState, combatantId: string, registry: Registry): TurnStartStep[]`
   - `DISEASE_MAX_HP_PCT_PER_STACK = 0.05`, `PURIFY_DEBUFFS_PER_STACK = 2`.
 
-Ordering is the documented default: decay first, then Disease damage, then Purify — so Disease and Purify are computed from post-decay stacks.
+Ordering is the designer's ruling: **Purify first, then stack decay, then Disease damage.** Purify therefore reads pre-decay stack counts, and the debuffs it strips are gone before decay runs — a Purify that removes Disease means Disease neither decays nor ticks that turn. Disease damage is computed from post-decay stacks. Cooldown steps are independent of all three and sit between decay and damage.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1228,19 +1236,38 @@ describe('proposeTurnStart', () => {
     expect(steps.some((s) => s.kind === 'damage')).toBe(false);
   });
 
-  it('proposes Purify removal of two debuffs per surviving stack', () => {
+  it('resolves Purify on pre-decay stacks, two debuffs per stack', () => {
     const steps = proposeTurnStart(state(unit({ effects: [eff('purify', 2), eff('tired', 3)] })), 'p1', registry);
-    expect(steps.find((s) => s.kind === 'removeDebuffs')).toEqual({
-      kind: 'removeDebuffs', combatantId: 'p1', count: 2, label: 'Purify ×1 → removes 2 debuffs',
+    expect(steps[0]).toEqual({
+      kind: 'removeDebuffs', combatantId: 'p1', count: 4, label: 'Purify ×2 → removes 4 debuffs',
     });
   });
 
-  it('orders steps decay, then damage, then debuff removal', () => {
+  it('lets Purify strip a debuff before it decays', () => {
+    const steps = proposeTurnStart(state(unit({ effects: [eff('purify', 1), eff('tired', 3)] })), 'p1', registry);
+    expect(steps.map((s) => s.label)).toEqual([
+      'Purify ×1 → removes 2 debuffs',
+      'Purify ×1 → removed',
+    ]);
+  });
+
+  it('lets Purify strip Disease before it ticks', () => {
+    const steps = proposeTurnStart(state(unit({ effects: [eff('disease', 3), eff('purify', 2)] })), 'p1', registry);
+    expect(steps.some((s) => s.kind === 'damage')).toBe(false);
+  });
+
+  it('orders steps debuff removal, decay, cooldown, then damage', () => {
     const steps = proposeTurnStart(
-      state(unit({ effects: [eff('disease', 3), eff('purify', 2)], cooldowns: { empower: 2 } })),
+      state(unit({
+        effects: [eff('tired', 1), eff('slippery', 1), eff('purify', 1), eff('disease', 3)],
+        cooldowns: { 'tail-throw': 2 },
+      })),
       'p1', registry,
     );
-    expect(steps.map((s) => s.kind)).toEqual(['decay', 'decay', 'cooldown', 'damage', 'removeDebuffs']);
+    expect(steps.map((s) => s.kind)).toEqual(['removeDebuffs', 'decay', 'decay', 'cooldown', 'damage']);
+    expect(steps.at(-1)).toEqual({
+      kind: 'damage', combatantId: 'p1', amount: 12, label: 'Disease ×2 → 12 damage',
+    });
   });
 
   it('returns nothing for a clean combatant', () => {
@@ -1261,6 +1288,7 @@ Create `src/domain/turnStart.ts`:
 ```ts
 import type { BattleState } from './types';
 import type { Registry } from './registry';
+import { removeDebuffs, stacksOf } from './effects';
 
 export const DISEASE_MAX_HP_PCT_PER_STACK = 0.05;
 export const PURIFY_DEBUFFS_PER_STACK = 2;
@@ -1273,8 +1301,8 @@ export type TurnStartStep =
 
 /**
  * Builds the editable list of things that should happen as this combatant's turn
- * begins. Documented order: stack decay, then Disease damage, then Purify — so
- * Disease and Purify read post-decay stack counts.
+ * begins. Designer ruling: Purify resolves first, then stack decay, then Disease.
+ * Purify reads pre-decay stacks; the debuffs it strips never decay or tick.
  */
 export function proposeTurnStart(
   state: BattleState, combatantId: string, registry: Registry,
@@ -1283,9 +1311,22 @@ export function proposeTurnStart(
   if (!c || !c.alive) return [];
 
   const steps: TurnStartStep[] = [];
+
+  // Purify first, on pre-decay stacks.
+  const purify = stacksOf(c, 'purify');
+  let survivors = c.effects;
+  if (purify > 0) {
+    const count = purify * PURIFY_DEBUFFS_PER_STACK;
+    steps.push({
+      kind: 'removeDebuffs', combatantId: c.id, count,
+      label: `Purify ×${purify} → removes ${count} debuffs`,
+    });
+    survivors = removeDebuffs(c, count, registry).effects;
+  }
+
   const afterDecay = new Map<string, number>();
 
-  for (const active of c.effects) {
+  for (const active of survivors) {
     const def = registry.effect(active.effectId);
     const remaining = def.decaysOnTurnStart ? active.stacks - 1 : active.stacks;
     afterDecay.set(active.effectId, (afterDecay.get(active.effectId) ?? 0) + Math.max(0, remaining));
@@ -1321,15 +1362,6 @@ export function proposeTurnStart(
     });
   }
 
-  const purify = afterDecay.get('purify') ?? 0;
-  if (purify > 0) {
-    const count = purify * PURIFY_DEBUFFS_PER_STACK;
-    steps.push({
-      kind: 'removeDebuffs', combatantId: c.id, count,
-      label: `Purify ×${purify} → removes ${count} debuffs`,
-    });
-  }
-
   return steps;
 }
 ```
@@ -1337,7 +1369,7 @@ export function proposeTurnStart(
 - [ ] **Step 4: Confirm green**
 
 Run: `npm test src/domain/turnStart.test.ts`
-Expected: 7 tests pass.
+Expected: 8 tests pass.
 
 - [ ] **Step 5: Commit**
 
@@ -1378,7 +1410,7 @@ export type BattleAction =
 
 Behaviour the tests pin down:
 
-- `damage` clamps HP at 0, marks the combatant dead there, grants the victim charge for damage taken, and grants `sourceId` charge for damage dealt.
+- `damage` clamps HP at 0 and marks the combatant dead there. Charge for both the victim and `sourceId` is computed from the HP **actually removed**, not the amount requested — overkill past 0 grants nothing.
 - Death cleans caster-scoped effects it owned (Frenzy, Resonance) off every combatant.
 - `heal` clamps at `maxHp`, grants the healer `CHARGE_RULES.heal`, and never revives a dead combatant.
 - `setAlive` back to true is a revive: it grants the reviver nothing (the UI dispatches `addCharge` for that) and restores the given HP, defaulting to 1.
@@ -1435,6 +1467,13 @@ describe('damage', () => {
     const after = reduce(base(), { type: 'damage', combatantId: 'e1', amount: 999 }, registry);
     expect(at(after, 'e1').hp).toBe(0);
     expect(at(after, 'e1').alive).toBe(false);
+  });
+
+  it('charges from damage dealt, not overkill', () => {
+    const low = reduce(base(), { type: 'setHp', combatantId: 'e1', hp: 6 }, registry);
+    const after = reduce(low, { type: 'damage', combatantId: 'e1', amount: 15, sourceId: 'p1' }, registry);
+    expect(at(after, 'e1').hp).toBe(0);
+    expect(at(after, 'p1').ultCharge).toBe(25);
   });
 
   it('strips the dead combatant’s Frenzy and Resonance from everyone', () => {
@@ -1588,8 +1627,10 @@ function applyDamage(s: BattleState, id: string, amount: number, sourceId: strin
 
   const hp = Math.max(0, target.hp - amount);
   const died = hp === 0;
-  let next = mapUnit(s, id, (c) => addCharge({ ...c, hp, alive: !died }, chargeForDamage(amount)));
-  if (sourceId) next = mapUnit(next, sourceId, (c) => addCharge(c, chargeForDamage(amount)));
+  // Charge scales with damage actually dealt — overkill past 0 HP grants nothing.
+  const dealt = chargeForDamage(target.hp - hp);
+  let next = mapUnit(s, id, (c) => addCharge({ ...c, hp, alive: !died }, dealt));
+  if (sourceId) next = mapUnit(next, sourceId, (c) => addCharge(c, dealt));
   return died ? settleDeath(next, id, registry) : next;
 }
 
@@ -1693,7 +1734,7 @@ export function reduce(state: BattleState, action: BattleAction, registry: Regis
 - [ ] **Step 4: Confirm green**
 
 Run: `npm test src/domain/reducer.test.ts`
-Expected: 13 tests pass.
+Expected: 14 tests pass.
 
 - [ ] **Step 5: Commit**
 
