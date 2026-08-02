@@ -43,4 +43,14 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Saves' }));
     expect(await screen.findByText(/Skirmish/)).toBeInTheDocument();
   });
+
+  it('deletes the active battle and keeps it gone', async () => {
+    await beginBattle();
+    await userEvent.click(screen.getByRole('button', { name: 'Saves' }));
+    await screen.findByText(/Skirmish/);
+    await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
+    expect(screen.queryByText(/Skirmish/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument();
+  });
 });
