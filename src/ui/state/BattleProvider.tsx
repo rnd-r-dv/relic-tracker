@@ -1,0 +1,138 @@
+import {
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
+  type ReactNode,
+} from 'react';
+import { createRegistry, type Registry } from '../../domain/registry';
+import { BUILTIN_CHARACTERS } from '../../data/builtins/characters';
+import { BUILTIN_EFFECTS } from '../../data/builtins/effects';
+import { createBattle, type CombatantPick } from '../../domain/setup';
+import {
+  apply, canRedo, canUndo, createSession, redo as redoSession,
+  replay, undo as undoSession, type BattleSession, type LogEntry,
+} from '../../domain/session';
+import type { BattleAction } from '../../domain/reducer';
+import type { BattleState, Combatant } from '../../domain/types';
+import { getLastOpened, loadSession, saveSession, setLastOpened } from '../../data/storage';
+
+/** Coalesce rapid-fire dispatches into a single IndexedDB write. */
+const AUTOSAVE_DEBOUNCE_MS = 300;
+
+interface BattleContextValue {
+  session: BattleSession | null;
+  state: BattleState | null;
+  log: LogEntry[];
+  registry: Registry;
+  dispatch(action: BattleAction): void;
+  startBattle(name: string, picks: CombatantPick[]): void;
+  loadBattle(id: string): Promise<void>;
+  undo(): void;
+  redo(): void;
+  canUndo: boolean;
+  canRedo: boolean;
+  active: Combatant | null;
+}
+
+const BattleContext = createContext<BattleContextValue | null>(null);
+
+export function useBattle(): BattleContextValue {
+  const value = useContext(BattleContext);
+  if (!value) throw new Error('useBattle must be used inside a BattleProvider');
+  return value;
+}
+
+export function BattleProvider({ children }: { children: ReactNode }) {
+  const registry = useMemo(() => createRegistry(BUILTIN_CHARACTERS, BUILTIN_EFFECTS), []);
+  const [session, setSession] = useState<BattleSession | null>(null);
+  const resumed = useRef(false);
+
+  // Storage failures are not awaited by callers (dispatch/startBattle/undo/redo
+  // are all synchronous from the UI's point of view), so a rejected write has
+  // nowhere to go. Stash it and re-throw during render so the nearest error
+  // boundary can act on it instead of it vanishing as an unhandled rejection.
+  const [storageError, setStorageError] = useState<unknown>(null);
+  // Wrap in a functional updater so an error that happens to be a function
+  // itself is stored as-is rather than invoked by React as an updater.
+  const reportStorageError = useCallback((error: unknown) => setStorageError(() => error), []);
+
+  const derived = useMemo(
+    () => (session ? replay(session, registry) : null),
+    [session, registry],
+  );
+
+  useEffect(() => {
+    if (resumed.current) return;
+    resumed.current = true;
+    void (async () => {
+      const id = await getLastOpened();
+      if (!id) return;
+      const restored = await loadSession(id);
+      if (restored) setSession(restored);
+    })().catch(reportStorageError);
+  }, [reportStorageError]);
+
+  // Debounced autosave: schedule a write on every session change, but only
+  // let the most recent one land per AUTOSAVE_DEBOUNCE_MS window.
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingRef = useRef<{ session: BattleSession; round: number } | null>(null);
+
+  const persistPending = useCallback(() => {
+    const pending = pendingRef.current;
+    pendingRef.current = null;
+    if (!pending) return;
+    saveSession(pending.session, { round: pending.round }).catch(reportStorageError);
+  }, [reportStorageError]);
+
+  useEffect(() => {
+    if (!session || !derived) return;
+    pendingRef.current = { session, round: derived.state.round };
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      persistPending();
+    }, AUTOSAVE_DEBOUNCE_MS);
+  }, [session, derived, persistPending]);
+
+  // A pending debounced write must survive unmount (app closed mid-battle) —
+  // flush it immediately instead of letting the timeout evaporate.
+  useEffect(() => () => {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+      persistPending();
+    }
+  }, [persistPending]);
+
+  const startBattle = useCallback((name: string, picks: CombatantPick[]) => {
+    const battle = createBattle({ id: `b-${Date.now()}`, name, picks }, registry);
+    setSession(createSession(battle));
+    void setLastOpened(battle.id).catch(reportStorageError);
+  }, [registry, reportStorageError]);
+
+  const loadBattle = useCallback(async (id: string) => {
+    const restored = await loadSession(id);
+    if (!restored) return;
+    setSession(restored);
+    await setLastOpened(id);
+  }, []);
+
+  if (storageError) throw storageError;
+
+  const value: BattleContextValue = {
+    session,
+    state: derived?.state ?? null,
+    log: derived?.log ?? [],
+    registry,
+    dispatch: (action) => setSession((s) => (s ? apply(s, action) : s)),
+    startBattle,
+    loadBattle,
+    undo: () => setSession((s) => (s ? undoSession(s) : s)),
+    redo: () => setSession((s) => (s ? redoSession(s) : s)),
+    canUndo: session ? canUndo(session) : false,
+    canRedo: session ? canRedo(session) : false,
+    active: derived
+      ? derived.state.combatants.find((c) => c.id === derived.state.activeId) ?? null
+      : null,
+  };
+
+  return <BattleContext.Provider value={value}>{children}</BattleContext.Provider>;
+}
