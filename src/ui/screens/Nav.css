@@ -1,0 +1,23 @@
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  background: rgba(10, 7, 5, 0.92);
+  border-bottom: 1px solid var(--edge);
+}
+
+.nav button {
+  flex: 1;
+  padding: 7px;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.nav button[aria-current='page'] {
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+}
