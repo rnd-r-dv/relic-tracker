@@ -52,5 +52,6 @@ another.
 
 ## Project docs
 
-- Spec / plan: [`docs/superpowers/plans/2026-08-02-core-manual-tracker.md`](docs/superpowers/plans/2026-08-02-core-manual-tracker.md)
+- Spec: [`docs/superpowers/specs/2026-08-02-relicfighter-card-tracker-design.md`](docs/superpowers/specs/2026-08-02-relicfighter-card-tracker-design.md)
+- Plan: [`docs/superpowers/plans/2026-08-02-core-manual-tracker.md`](docs/superpowers/plans/2026-08-02-core-manual-tracker.md)
 - Task-by-task implementation ledger: [`.superpowers/sdd/2026-08-02-core-manual-tracker/`](.superpowers/sdd/2026-08-02-core-manual-tracker/)
