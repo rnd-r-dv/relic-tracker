@@ -6,11 +6,11 @@
 
 **Architecture:** A pure TypeScript domain layer (no React import anywhere inside it) owns all rules and state transitions through a single `reduce(state, action, registry)` function. The recorded action list *is* the undo history and *is* the battle log. A thin React shell renders that state and dispatches actions; IndexedDB persistence is a subscriber, not a participant.
 
-**Tech Stack:** React 19, TypeScript 5.7 (strict), Vite 6, Vitest 3, @testing-library/react 16, `idb` 8, `fake-indexeddb` 6 (tests only).
+**Tech Stack:** React 19, TypeScript 6 (strict), Vite 8, Vitest 4, @testing-library/react 16, `idb` 8, `fake-indexeddb` 6 (tests only). These are the current majors as of 2026-08-02 and what `npm create vite@latest` installs; the plan originally guessed older majors and was corrected after Task 1.
 
 ## Global Constraints
 
-- Node 20+.
+- Node 22+. The dev toolchain's transitive dependencies declare `"node": "^22.13.0 || >=24.0.0"`, so Node 20 is not actually supported. `package.json` carries an `engines` field saying so.
 - TypeScript `strict: true`. No `any` in `src/domain/`.
 - Nothing in `src/domain/` may import React, browser APIs, or `src/ui/`.
 - The app must work fully offline: no external fonts, no CDN, no network calls at runtime.
@@ -21,7 +21,7 @@
   - Turn start resolves **Purify → stack decay → Disease**. Purify reads pre-decay stacks; a debuff Purify strips never decays or ticks that turn.
   - Disease deals **5% of max HP per stack**, from post-decay stacks.
   - Damage multipliers stack **additively**.
-  - Factory New decays like a normal stack.
+  - Factory New and Resonance are the two character-specific effects that **do not decay** (`decaysOnTurnStart: false`). Factory New also cannot be dispelled; Resonance can, caps at 5 stacks, and drops when Kai dies. Everything else decays one stack per turn.
   - Every ultimate costs **100** charge (`ultMax: 100` for all six characters).
   - Charge scales with damage **actually dealt** — overkill past 0 HP grants nothing.
   - Accuracy bypasses Dodge; Camouflage is a dodge source, not a separate bypass category.
@@ -180,6 +180,12 @@ describe('built-in effects', () => {
     expect(resonance?.casterScoped).toBe(true);
   });
 
+  it('exempts the two character-specific effects from stack decay', () => {
+    expect(byId('resonance')?.decaysOnTurnStart).toBe(false);
+    expect(byId('factory-new')?.decaysOnTurnStart).toBe(false);
+    expect(byId('block')?.decaysOnTurnStart).toBe(true);
+  });
+
   it('makes Factory New undispellable', () => {
     expect(byId('factory-new')?.dispellable).toBe(false);
   });
@@ -331,7 +337,8 @@ export const BUILTIN_EFFECTS: EffectDef[] = [
   { ...base, id: 'tired', name: 'Tired', kind: 'debuff',
     perStackText: 'Decreases attack damage by 25%.' },
   { ...base, id: 'factory-new', name: 'Factory New', kind: 'buff',
-    perStackText: '10% damage on the next turn.', dispellable: false },
+    perStackText: 'Increases damage by 10%. Does not decay and cannot be dispelled.',
+    dispellable: false, decaysOnTurnStart: false },
   { ...base, id: 'power-up', name: 'Power Up', kind: 'buff',
     perStackText: 'Increases damage by 25%.' },
   { ...base, id: 'tanky', name: 'Tanky', kind: 'buff',
@@ -345,15 +352,15 @@ export const BUILTIN_EFFECTS: EffectDef[] = [
     perStackText: 'Increases damage dealt by 5%.',
     casterScoped: true, removedWhenCasterDies: true },
   { ...base, id: 'resonance', name: 'Resonance', kind: 'buff',
-    perStackText: 'Increases damage dealt by 10%. Maximum 5 stacks.',
-    maxStacks: 5, casterScoped: true, removedWhenCasterDies: true },
+    perStackText: 'Increases damage dealt by 10%. Maximum 5 stacks. Does not decay.',
+    maxStacks: 5, casterScoped: true, removedWhenCasterDies: true, decaysOnTurnStart: false },
 ];
 ```
 
 - [ ] **Step 5: Confirm green**
 
 Run: `npm test src/data/builtins/effects.test.ts`
-Expected: 5 tests pass.
+Expected: 6 tests pass.
 
 - [ ] **Step 6: Commit**
 
@@ -502,23 +509,23 @@ export const BUILTIN_CHARACTERS: CharacterDef[] = [
     id: 'tek-sniper', name: 'Tek Sniper', role: 'Ranged DPS',
     maxHp: 100, ultMax: 100, ultStart: 25, accentColor: '#5fd0e6',
     deploymentText: null,
-    passiveText: 'Factory New — every time a shot successfully hits a target, gain 1 stack of Factory New.',
+    passiveText: 'Factory New — every time a shot successfully hits a target, gain Factory New x1. Each stack gives +10% damage. It cannot be dispelled and does not decay; it is removed only when Tek Sniper dies.',
     abilities: [
       ab({ id: 'beam-shot', name: 'Beam Shot', kind: 'm1', damage: 15, description: 'Deals 15 damage.' }),
       ab({ id: 'tek-drone', name: 'Tek Drone', kind: 'ability', cooldown: 2,
-        description: 'Gives the caster 1 stack of Accuracy.',
-        appliesEffects: [{ effectId: 'accuracy', stacks: 1, target: 'self' }] }),
+        description: 'Gives the caster Accuracy x2.',
+        appliesEffects: [{ effectId: 'accuracy', stacks: 2, target: 'self' }] }),
       ab({ id: 'photon-shot', name: 'Photon Shot', kind: 'ability', damage: 30, cooldown: 3,
         unblockablePct: 50, undodgablePct: 50,
         description: 'Shoots a photon beam dealing 30 damage. 50% unblockable, 50% undodgable.' }),
       ab({ id: 'camo-shot', name: 'Camo Shot', kind: 'ability', damage: 20, cooldown: 3,
         unblockablePct: 20, undodgablePct: 20,
-        description: 'Shoots a laser dealing 20 damage. Gives the caster 2 stacks of Camouflage.',
-        appliesEffects: [{ effectId: 'camouflage', stacks: 2, target: 'self' }] }),
+        description: 'Shoots a laser dealing 20 damage. Gives the caster Camouflage x3.',
+        appliesEffects: [{ effectId: 'camouflage', stacks: 3, target: 'self' }] }),
       ab({ id: 'super-tek-beam', name: 'Super Tek Beam', kind: 'ult', damage: 90,
         unblockablePct: 100, undodgablePct: 100,
-        description: 'Deals 90 damage. Applies Tired x1 to the caster. 50% chance to deal 25 true damage to the enemy’s next card.',
-        appliesEffects: [{ effectId: 'tired', stacks: 1, target: 'self' }] }),
+        description: 'Deals 90 damage. Applies Tired x2 to the caster. 50% chance to deal 25 true damage to the enemy’s next card.',
+        appliesEffects: [{ effectId: 'tired', stacks: 2, target: 'self' }] }),
     ],
   },
   {
@@ -529,17 +536,17 @@ export const BUILTIN_CHARACTERS: CharacterDef[] = [
     abilities: [
       ab({ id: 'punch', name: 'Punch', kind: 'm1', damage: 10, description: 'Deals 10 damage.' }),
       ab({ id: 'banana-throw', name: 'Banana Throw', kind: 'ability', damage: 20, cooldown: 2,
-        description: 'Throws a banana dealing 20 damage. Applies Slippery x1.',
-        appliesEffects: [{ effectId: 'slippery', stacks: 1, target: 'target' }] }),
+        description: 'Throws a banana dealing 20 damage. Applies Slippery x2.',
+        appliesEffects: [{ effectId: 'slippery', stacks: 2, target: 'target' }] }),
       ab({ id: 'tail-throw', name: 'Tail Throw', kind: 'ability', damage: 40, cooldown: 3,
-        description: 'Throws the target with its tail dealing 40 damage. Applies Slippery x1.',
-        appliesEffects: [{ effectId: 'slippery', stacks: 1, target: 'target' }] }),
+        description: 'Throws the target with its tail dealing 40 damage. Applies Slippery x2.',
+        appliesEffects: [{ effectId: 'slippery', stacks: 2, target: 'target' }] }),
       ab({ id: 'empower', name: 'Empower', kind: 'ability', cooldown: 4,
-        description: 'Pounds its chest gaining Power Up x2.',
-        appliesEffects: [{ effectId: 'power-up', stacks: 2, target: 'self' }] }),
+        description: 'Pounds its chest gaining Power Up x3.',
+        appliesEffects: [{ effectId: 'power-up', stacks: 3, target: 'self' }] }),
       ab({ id: 'banana-minigun', name: 'Banana Minigun', kind: 'ult', damage: 70,
-        description: 'Shoots bananas from a minigun dealing 70 damage. Applies Slippery x5.',
-        appliesEffects: [{ effectId: 'slippery', stacks: 5, target: 'target' }] }),
+        description: 'Shoots bananas from a minigun dealing 70 damage. Applies Slippery x6.',
+        appliesEffects: [{ effectId: 'slippery', stacks: 6, target: 'target' }] }),
     ],
   },
   {
@@ -553,11 +560,11 @@ export const BUILTIN_CHARACTERS: CharacterDef[] = [
         unblockablePct: 100, undodgablePct: 100,
         description: 'Hits all enemies for 25 damage and heals 20 HP. Cannot be blocked or dodged.' }),
       ab({ id: 'invisibility', name: 'Invisibility', kind: 'ability', cooldown: 4,
-        description: 'Becomes transparent, gaining Invisible x2.',
-        appliesEffects: [{ effectId: 'invisible', stacks: 2, target: 'self' }] }),
+        description: 'Becomes transparent, gaining Invisible x3.',
+        appliesEffects: [{ effectId: 'invisible', stacks: 3, target: 'self' }] }),
       ab({ id: 'monstrous', name: 'Monstrous', kind: 'ability', damage: 30, cooldown: 4,
-        description: 'Hits all enemies for 30 damage. Applies Disease x2.',
-        appliesEffects: [{ effectId: 'disease', stacks: 2, target: 'allEnemies' }] }),
+        description: 'Hits all enemies for 30 damage. Applies Disease x3.',
+        appliesEffects: [{ effectId: 'disease', stacks: 3, target: 'allEnemies' }] }),
       ab({ id: 'life-giver', name: 'Life Giver', kind: 'ult',
         description: 'Costs 50% of current HP. Gives allies 30% more max HP and heals them for 30% of current HP.',
         appliesEffects: [{ effectId: 'tanky', stacks: 2, target: 'allAllies' }] }),
@@ -570,17 +577,17 @@ export const BUILTIN_CHARACTERS: CharacterDef[] = [
     passiveText: 'Blood Frenzy — every time Void Reaper deals damage, gain Frenzy x1.',
     abilities: [
       ab({ id: 'void-blade', name: 'Void Blade', kind: 'm1', damage: 15,
-        description: 'Deals 15 damage. 25% chance to apply Disease x1.' }),
+        description: 'Deals 15 damage. 25% chance to apply Disease x2.' }),
       ab({ id: 'shadow-strike', name: 'Shadow Strike', kind: 'ability', damage: 35, cooldown: 3,
         unblockablePct: 25, undodgablePct: 25,
-        description: 'Teleports behind the enemy for 35 damage. On a successful hit, gain Frenzy x1.',
-        appliesEffects: [{ effectId: 'frenzy', stacks: 1, target: 'self' }] }),
+        description: 'Teleports behind the enemy for 35 damage. On a successful hit, gain Frenzy x2.',
+        appliesEffects: [{ effectId: 'frenzy', stacks: 2, target: 'self' }] }),
       ab({ id: 'rift-barrage', name: 'Rift Barrage', kind: 'ability', damage: 50, cooldown: 4,
         unblockablePct: 100, undodgablePct: 100,
         description: 'Fires void blades for 50 damage. 25% chance to hit again for 10 damage.' }),
       ab({ id: 'execution-mark', name: 'Execution Mark', kind: 'ability', cooldown: 3,
-        description: 'Marks the enemy’s soul, applying Marked x2.',
-        appliesEffects: [{ effectId: 'marked', stacks: 2, target: 'target' }] }),
+        description: 'Marks the enemy’s soul, applying Marked x3.',
+        appliesEffects: [{ effectId: 'marked', stacks: 3, target: 'target' }] }),
       ab({ id: 'obliteration', name: 'Obliteration', kind: 'ult', damage: 100,
         unblockablePct: 50, undodgablePct: 50,
         description: 'A void explosion dealing 100 damage to one enemy. Void Reaper dies after using it.' }),
@@ -590,46 +597,46 @@ export const BUILTIN_CHARACTERS: CharacterDef[] = [
     id: 'kai', name: 'Kai, The Dual Edge', role: 'Solo Assassin / Burst DPS',
     maxHp: 110, ultMax: 100, ultStart: 25, accentColor: '#d8d3c6',
     deploymentText: 'Fighting alone: +10% damage and +10% max HP. Fighting with allies: −10% damage and −10% max HP.',
-    passiveText: 'Sword Resonance — every successful damaging attack gives Resonance x1.',
+    passiveText: 'Sword Resonance — every successful damaging attack gives Resonance x1. Each stack gives +10% damage, up to 5 stacks. Resonance does not decay, can be dispelled, and is removed when Kai dies.',
     abilities: [
       ab({ id: 'twin-slash', name: 'Twin Slash', kind: 'm1', damage: 20,
-        description: 'Deals 20 damage. 25% chance to gain Resonance x1.' }),
+        description: 'Deals 20 damage. 25% chance to gain Resonance x2.' }),
       ab({ id: 'phantom-step', name: 'Phantom Step', kind: 'ability', damage: 35, cooldown: 3,
         unblockablePct: 25, undodgablePct: 50,
-        description: 'Strikes from behind for 35 damage. A successful hit gives Resonance x1.',
-        appliesEffects: [{ effectId: 'resonance', stacks: 1, target: 'self' }] }),
+        description: 'Strikes from behind for 35 damage. A successful hit gives Resonance x2.',
+        appliesEffects: [{ effectId: 'resonance', stacks: 2, target: 'self' }] }),
       ab({ id: 'blade-counter', name: 'Blade Counter', kind: 'ability', cooldown: 4,
-        description: 'Defensive stance granting Block x2. If Kai blocks an attack, counterattacks for 35 damage.',
-        appliesEffects: [{ effectId: 'block', stacks: 2, target: 'self' }] }),
+        description: 'Defensive stance granting Block x3. If Kai blocks an attack, counterattacks for 35 damage.',
+        appliesEffects: [{ effectId: 'block', stacks: 3, target: 'self' }] }),
       ab({ id: 'dual-blade-assault', name: 'Dual Blade Assault', kind: 'ability', damage: 65, cooldown: 5,
         unblockablePct: 25, undodgablePct: 25,
-        description: 'A three-hit combo dealing 65 damage. If all hits land, gain Resonance x2.',
-        appliesEffects: [{ effectId: 'resonance', stacks: 2, target: 'self' }] }),
+        description: 'A three-hit combo dealing 65 damage. If all hits land, gain Resonance x3.',
+        appliesEffects: [{ effectId: 'resonance', stacks: 3, target: 'self' }] }),
       ab({ id: 'final-sword-dance', name: 'Final Sword Dance', kind: 'ult', damage: 100,
         unblockablePct: 75, undodgablePct: 75,
-        description: 'Deals 100 damage, plus 40 true damage at Resonance x5. Applies Tired x1 afterwards.',
-        appliesEffects: [{ effectId: 'tired', stacks: 1, target: 'self' }] }),
+        description: 'Deals 100 damage, plus 40 true damage at Resonance x5. Applies Tired x2 afterwards.',
+        appliesEffects: [{ effectId: 'tired', stacks: 2, target: 'self' }] }),
     ],
   },
   {
     id: 'ember-dragon', name: 'Ember Dragon', role: 'Support / Bruiser',
     maxHp: 130, ultMax: 100, ultStart: 25, accentColor: '#d97b34',
     deploymentText: null,
-    passiveText: 'Ancient Rebirth — the first time Ember Dragon reaches 0 HP, it revives with 35% max HP, gains Block x2 and loses all debuffs. Once per battle.',
+    passiveText: 'Ancient Rebirth — the first time Ember Dragon reaches 0 HP, it revives with 35% max HP, gains Block x3 and loses all debuffs. Once per battle.',
     abilities: [
       ab({ id: 'ember-claw', name: 'Ember Claw', kind: 'm1', damage: 20,
-        description: 'Deals 20 damage. 25% chance to apply Disease x1.' }),
+        description: 'Deals 20 damage. 25% chance to apply Disease x2.' }),
       ab({ id: 'healing-flame', name: 'Healing Flame', kind: 'ability', cooldown: 3,
         description: 'Heals an ally for 20 HP and removes 1 debuff from them.' }),
       ab({ id: 'phoenix-scales', name: 'Phoenix Scales', kind: 'ability', cooldown: 4,
-        description: 'Gains Block x2 and Purify x1.',
+        description: 'Gains Block x3 and Purify x2.',
         appliesEffects: [
-          { effectId: 'block', stacks: 2, target: 'self' },
-          { effectId: 'purify', stacks: 1, target: 'self' },
+          { effectId: 'block', stacks: 3, target: 'self' },
+          { effectId: 'purify', stacks: 2, target: 'self' },
         ] }),
       ab({ id: 'burning-revival', name: 'Burning Revival', kind: 'ability', cooldown: 5,
-        description: 'Heals an ally for 25% of their missing HP. Applies Tired x2 to Ember Dragon.',
-        appliesEffects: [{ effectId: 'tired', stacks: 2, target: 'self' }] }),
+        description: 'Heals an ally for 25% of their missing HP. Applies Tired x3 to Ember Dragon.',
+        appliesEffects: [{ effectId: 'tired', stacks: 3, target: 'self' }] }),
       ab({ id: 'eternal-dragon-rebirth', name: 'Eternal Dragon Rebirth', kind: 'ult',
         description: 'Revives one defeated ally at 40% max HP, heals living allies for 25% max HP, removes 2 debuffs from all allies. Ember Dragon dies afterwards.' }),
     ],
@@ -3473,7 +3480,7 @@ describe('DetailSheet', () => {
   it('lists abilities with their descriptions and the passive', () => {
     renderSheet();
     expect(screen.getByText('Banana Throw')).toBeInTheDocument();
-    expect(screen.getByText(/Applies Slippery x1\. Cooldown 2\./)).toBeInTheDocument();
+    expect(screen.getByText(/Applies Slippery x2\. Cooldown 2\./)).toBeInTheDocument();
     expect(screen.getByText(/Camouflage Instinct/)).toBeInTheDocument();
   });
 

@@ -105,8 +105,9 @@ save/load fall out of that for free.
 **EffectDef** — `name, kind (buff|debuff), perStackText, maxStacks?, dispellable,
 decaysOnTurnStart, casterScoped, removedWhenCasterDies`. The sixteen effects from
 the wiki ship as built-ins; Resonance carries `maxStacks: 5`, Factory New
-`dispellable: false`, Marked/Frenzy/Resonance `casterScoped: true`, and
-Frenzy/Resonance `removedWhenCasterDies: true`.
+`dispellable: false`, Marked/Frenzy/Resonance `casterScoped: true`,
+Frenzy/Resonance `removedWhenCasterDies: true`, and Factory New/Resonance
+`decaysOnTurnStart: false` — they are the only two effects exempt from decay.
 
 **Combatant** (in battle) — `characterId, team, slot, hp, maxHp, ultCharge,
 effects[] {effectId, stacks, casterId?}, cooldowns{}, alive, passiveFlags{}`.
@@ -230,7 +231,7 @@ Answered by the game's designer on 2026-08-02. These are settled, not defaults.
 2. **Damage multipliers add.** Power Up 25%, Frenzy 5%, Resonance 10%, Marked 10%, Tired −25% sum into one multiplier: 20 base with Power Up ×2 and Tired ×1 is 20 × (1 + 0.50 − 0.25) = 25.
 3. **Purify resolves first at turn start**, before stack decay and before Disease. Purify therefore reads its pre-decay stack count, and a debuff it strips never decays or ticks that turn. Full order: **Purify → stack decay → Disease**.
 4. **Disease damage is a percentage** of max HP: 5% per stack, computed from post-decay stacks.
-5. **Factory New decays** like any other stack.
+5. **Factory New and Resonance do not decay.** Superseded by `Card game rules NEW.odt`, which names them as the two character-specific effects exempt from the one-stack-per-turn rule. Factory New also cannot be dispelled and is removed only when Tek Sniper dies; Resonance can be dispelled, caps at 5 stacks, and is removed when Kai dies. Everything else decays normally.
 6. **Accuracy bypasses Dodge.** Camouflage is not a separate bypass category — it raises the target's dodge multiplier, and Accuracy counters dodge as a whole.
 7. **100% unblockable against 100% block yields 0% block**, and clears the target's Block stacks.
 8. **Charge scales with damage actually dealt.** Overkill grants nothing: 15 damage onto a unit with 6 HP remaining charges both sides for 6, not 15.
