@@ -43,6 +43,11 @@ function db(): Promise<IDBPDatabase> {
         dbPromise = null;
       };
       return database;
+    }).catch((error: unknown) => {
+      // Don't cache a failed open — a transient failure (quota, browser storage
+      // restrictions, etc.) must not permanently poison every later call.
+      dbPromise = null;
+      throw error;
     });
   }
   return dbPromise;

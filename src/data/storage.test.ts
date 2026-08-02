@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { deleteDB } from 'idb';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { deleteDB, openDB } from 'idb';
 import {
   DB_NAME, saveSession, loadSession, listSaves, deleteSave,
   setLastOpened, getLastOpened, listQuarantine, _writeRawForTests,
@@ -9,6 +9,14 @@ import { createBattle } from '../domain/setup';
 import { createRegistry } from '../domain/registry';
 import { BUILTIN_CHARACTERS } from './builtins/characters';
 import { BUILTIN_EFFECTS } from './builtins/effects';
+
+// Wrap `idb`'s `openDB` in a mock (default behaviour delegates to the real
+// implementation) so a single test can force one open attempt to fail, to
+// exercise the retry-after-failed-open path without touching every other test.
+vi.mock('idb', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('idb')>();
+  return { ...actual, openDB: vi.fn(actual.openDB) };
+});
 
 const registry = createRegistry(BUILTIN_CHARACTERS, BUILTIN_EFFECTS);
 
@@ -76,5 +84,17 @@ describe('quarantine', () => {
     await _writeRawForTests('b7', { id: 'b7', schemaVersion: 999 });
     await loadSession('b7');
     expect(await listSaves()).toEqual([]);
+  });
+});
+
+describe('resilience', () => {
+  it('retries after a failed open instead of caching the rejection', async () => {
+    vi.mocked(openDB).mockImplementationOnce(() => Promise.reject(new Error('open failed')));
+
+    await expect(saveSession(session('b6', 'Retry'), { round: 1 }, 1)).rejects.toThrow('open failed');
+
+    // The failed open must not be cached: a later call should retry and succeed.
+    await saveSession(session('b6', 'Retry'), { round: 1 }, 1);
+    expect(await loadSession('b6')).toEqual(session('b6', 'Retry'));
   });
 });
