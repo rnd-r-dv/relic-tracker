@@ -1,32 +1,48 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBattle } from '../state/BattleProvider';
 import { deleteSave, listSaves, type SaveSummary } from '../../data/storage';
 
 export function SavesScreen({ onOpened }: { onOpened: () => void }) {
-  const { loadBattle } = useBattle();
+  const { state, loadBattle } = useBattle();
   const [saves, setSaves] = useState<SaveSummary[]>([]);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => setSaves(await listSaves()), []);
+  // Guards the `setSaves` in `refresh` below: an in-flight fetch can resolve
+  // after this screen has unmounted (e.g. the player hit Load and the view
+  // switched away), and setting state on an unmounted component is a no-op
+  // in React 19 but still worth avoiding deliberately rather than by luck.
+  const mountedRef = useRef(true);
+  useEffect(() => () => { mountedRef.current = false; }, []);
 
-  // Autosave in BattleProvider is debounced (~300ms), so a save started just
-  // before this screen opened may not have landed in storage yet on mount.
-  // Poll briefly while the screen is open so the list catches up on its own
-  // instead of requiring the player to navigate away and back.
-  useEffect(() => {
-    void refresh();
-    const interval = setInterval(() => { void refresh(); }, 200);
-    return () => clearInterval(interval);
-  }, [refresh]);
+  const refresh = useCallback(async () => {
+    const fetched = await listSaves();
+    if (mountedRef.current) setSaves(fetched);
+  }, []);
+
+  // Fetch on mount, and again whenever the identity of the live battle
+  // changes (a fresh `startBattle`/`loadBattle`). This is best-effort for
+  // the persisted side only — it does not need to win any race, because the
+  // live battle's row is rendered optimistically below straight from
+  // `state`, which is known synchronously the instant `startBattle` runs,
+  // well before the ~300ms debounced autosave in BattleProvider writes the
+  // matching record (same id/name — see `createBattle` in domain/setup.ts
+  // and `saveSession` in data/storage.ts). Once the persisted row for that
+  // id does land, the dedup below prefers it (it carries the real
+  // `updatedAt`), so the optimistic entry is only ever a placeholder.
+  useEffect(() => { void refresh(); }, [refresh, state?.id]);
+
+  const displayed: SaveSummary[] = state && !saves.some((save) => save.id === state.id)
+    ? [{ id: state.id, name: state.name, round: state.round, updatedAt: state.updatedAt }, ...saves]
+    : saves;
 
   return (
     <div className="screen">
       <h1 className="screen__title">Saved battles</h1>
       <p className="screen__subtitle">Stored on this device only</p>
 
-      {saves.length === 0 && <p className="sheet__passive">Nothing saved yet.</p>}
+      {displayed.length === 0 && <p className="sheet__passive">Nothing saved yet.</p>}
 
-      {saves.map((save) => (
+      {displayed.map((save) => (
         <div key={save.id} className="sheet__ability">
           <div className="sheet__ability-top">
             <span>{save.name}</span>
