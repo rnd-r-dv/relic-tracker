@@ -38,36 +38,63 @@ function StorageBanner() {
 }
 
 function Shell() {
-  const { state } = useBattle();
+  const { state, endSession } = useBattle();
   const [view, setView] = useState<View>('battle');
+  // Two-step confirmation, matching the Delete → Confirm delete pattern on
+  // the saves screen. Starting a new battle destroys nothing, but it does
+  // drop the player out of the battle in front of them, and the only way
+  // back is through Saves — worth one deliberate tap.
+  const [confirmingNew, setConfirmingNew] = useState(false);
 
-  if (!state) {
-    return (
-      <>
-        <StorageBanner />
-        <SetupScreen onStarted={() => setView('battle')} />
-      </>
-    );
-  }
+  // With no live battle, Battle and Log have nothing to render, so the
+  // 'battle' view falls back to setup. Saves stays reachable either way:
+  // without it "New battle" would be a one-way door out of the battle the
+  // player just left.
+  const showSetup = !state && view !== 'saves';
+
+  const go = (target: View) => { setConfirmingNew(false); setView(target); };
 
   return (
     <>
       <StorageBanner />
       <nav className="nav">
-        {(['battle', 'log', 'saves'] as View[]).map((target) => (
-          <button
-            key={target}
-            type="button"
-            aria-current={view === target ? 'page' : undefined}
-            onClick={() => setView(target)}
-          >
-            {target === 'battle' ? 'Battle' : target === 'log' ? 'Log' : 'Saves'}
+        {state ? (
+          <>
+            <button type="button" aria-current={view === 'battle' ? 'page' : undefined} onClick={() => go('battle')}>
+              Battle
+            </button>
+            <button type="button" aria-current={view === 'log' ? 'page' : undefined} onClick={() => go('log')}>
+              Log
+            </button>
+          </>
+        ) : (
+          <button type="button" aria-current={showSetup ? 'page' : undefined} onClick={() => go('battle')}>
+            Setup
           </button>
+        )}
+
+        <button type="button" aria-current={view === 'saves' ? 'page' : undefined} onClick={() => go('saves')}>
+          Saves
+        </button>
+
+        {state && (confirmingNew ? (
+          <>
+            <button
+              type="button"
+              onClick={() => { setConfirmingNew(false); endSession(); setView('battle'); }}
+            >
+              Confirm new battle
+            </button>
+            <button type="button" onClick={() => setConfirmingNew(false)}>Cancel</button>
+          </>
+        ) : (
+          <button type="button" onClick={() => setConfirmingNew(true)}>New battle</button>
         ))}
       </nav>
 
-      {view === 'battle' && <BattleScreen />}
-      {view === 'log' && <LogScreen />}
+      {showSetup && <SetupScreen onStarted={() => setView('battle')} />}
+      {state && view === 'battle' && <BattleScreen />}
+      {state && view === 'log' && <LogScreen />}
       {view === 'saves' && <SavesScreen onOpened={() => setView('battle')} />}
     </>
   );

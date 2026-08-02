@@ -107,6 +107,34 @@ describe('App', () => {
     expect(screen.queryByText(/Ambush/)).not.toBeInTheDocument();
   });
 
+  // --- the route back to setup ---------------------------------------
+  //
+  // Without this the app is a one-battle app: nothing ever sets the session
+  // back to null, so the only way to a second battle was to delete the
+  // current one and manually reload the page — not an affordance that
+  // exists in an installed standalone PWA.
+  it('starts a new battle from a live session without destroying the one being left', async () => {
+    await beginBattle();
+    await userEvent.click(screen.getByRole('button', { name: /Banana Throw/ }));
+
+    // Guarded: the first tap only arms the confirmation. The player is still
+    // in the battle.
+    await userEvent.click(screen.getByRole('button', { name: 'New battle' }));
+    expect(screen.getByRole('heading', { name: 'Round 1' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm new battle' }));
+    expect(screen.getByRole('button', { name: 'Begin battle' })).toBeInTheDocument();
+
+    // The battle just left is still saved, and reopens with its history.
+    await userEvent.click(screen.getByRole('button', { name: 'Saves' }));
+    const row = (await screen.findByText(/Skirmish/)).closest('.sheet__ability') as HTMLElement;
+    await userEvent.click(within(row).getByRole('button', { name: 'Load' }));
+    expect(await screen.findByRole('heading', { name: 'Round 1' })).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Log' }));
+    expect(screen.getByText('Monkey uses Banana Throw')).toBeInTheDocument();
+  });
+
   // --- storage failures must be visible ------------------------------
   //
   // BattleProvider deliberately does not throw on a failed write (that

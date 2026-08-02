@@ -111,6 +111,15 @@ export async function setLastOpened(id: string): Promise<void> {
   await (await db()).put(META, id, 'lastOpened');
 }
 
+/**
+ * Forgets which battle to auto-resume on boot. The battle record itself is
+ * untouched — this only stops the next launch from walking back into a
+ * battle the player deliberately stepped out of.
+ */
+export async function clearLastOpened(): Promise<void> {
+  await (await db()).delete(META, 'lastOpened');
+}
+
 export async function getLastOpened(): Promise<string | null> {
   return (await (await db()).get(META, 'lastOpened')) ?? null;
 }

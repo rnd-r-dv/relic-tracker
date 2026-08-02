@@ -12,7 +12,9 @@ import {
 } from '../../domain/session';
 import type { BattleAction } from '../../domain/reducer';
 import type { BattleState, Combatant } from '../../domain/types';
-import { getLastOpened, loadSession, saveSession, setLastOpened } from '../../data/storage';
+import {
+  clearLastOpened, getLastOpened, loadSession, saveSession, setLastOpened,
+} from '../../data/storage';
 
 /** Coalesce rapid-fire dispatches into a single IndexedDB write. */
 const AUTOSAVE_DEBOUNCE_MS = 300;
@@ -32,6 +34,13 @@ interface BattleContextValue {
    * Never rejects.
    */
   loadBattle(id: string): Promise<boolean>;
+  /**
+   * Steps out of the live battle back to setup. Non-destructive: the save
+   * stays on disk and can be reopened from the saves list. Any pending
+   * debounced write is flushed first, and the boot-time auto-resume
+   * pointer is cleared so a reload lands where the player actually is.
+   */
+  endSession(): void;
   undo(): void;
   redo(): void;
   canUndo: boolean;
@@ -135,6 +144,26 @@ export function BattleProvider({ children }: { children: ReactNode }) {
     void setLastOpened(battle.id).catch(reportStorageError);
   }, [registry, reportStorageError]);
 
+  const endSession = useCallback(() => {
+    // Flush before dropping the session. The unmount-flush effect above does
+    // NOT cover this case: the provider stays mounted, so if the player
+    // starts another battle inside the ~300ms debounce window, that new
+    // session's autosave effect clears this timer and overwrites
+    // `pendingRef` — and the last few actions of the battle just left are
+    // gone from disk permanently.
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    persistPending();
+    setSession(null);
+    // Leaving is not deleting: the battle record stays put and is reopenable
+    // from the saves list. Only the auto-resume pointer is cleared, so a
+    // reload lands on setup — where the player actually is — instead of
+    // silently walking back into the battle they just chose to leave.
+    void clearLastOpened().catch(reportStorageError);
+  }, [persistPending, reportStorageError]);
+
   // Reports rather than rejects, and answers whether the session actually
   // changed. Callers navigate on the answer: a load that failed or found
   // nothing must leave the player where they are, because the battle view
@@ -167,6 +196,7 @@ export function BattleProvider({ children }: { children: ReactNode }) {
     dispatch: (action) => setSession((s) => (s ? apply(s, action) : s)),
     startBattle,
     loadBattle,
+    endSession,
     undo: () => setSession((s) => (s ? undoSession(s) : s)),
     redo: () => setSession((s) => (s ? redoSession(s) : s)),
     canUndo: session ? canUndo(session) : false,

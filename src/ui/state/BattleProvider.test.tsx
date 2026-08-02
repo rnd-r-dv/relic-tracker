@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, act, waitFor } from '@testing-library/react';
 import { deleteDB } from 'idb';
 import { BattleProvider, useBattle } from './BattleProvider';
-import { DB_NAME, listSaves } from '../../data/storage';
+import { DB_NAME, getLastOpened, listSaves } from '../../data/storage';
 import * as storage from '../../data/storage';
 import type { BattleAction } from '../../domain/reducer';
 
@@ -120,6 +120,46 @@ describe('BattleProvider', () => {
     // Restore real timers before this test's component is torn down: an
     // in-flight fake-indexeddb transaction left stalled under a fake clock
     // during unmount can block a later `deleteDB` indefinitely.
+    saveSpy.mockRestore();
+    vi.useRealTimers();
+  });
+
+  // --- leaving a battle without destroying it -------------------------
+
+  it('ends the session without deleting the save, and clears the auto-resume pointer', async () => {
+    render(<BattleProvider><Probe /></BattleProvider>);
+    startBattle();
+    const id = control.state!.id;
+    await waitFor(async () => expect(await getLastOpened()).toBe(id));
+
+    act(() => control.endSession());
+
+    expect(control.state).toBeNull();
+    // The battle is still on disk — leaving it is not deleting it.
+    await waitFor(async () => expect((await listSaves()).map((s) => s.id)).toEqual([id]));
+    // But the boot-time resume pointer is gone: the player deliberately
+    // stepped out of this battle, so a reload must land on setup rather
+    // than silently walking straight back into it.
+    await waitFor(async () => expect(await getLastOpened()).toBeNull());
+  });
+
+  it('flushes a pending debounced write when the session ends', () => {
+    vi.useFakeTimers();
+    const saveSpy = vi.spyOn(storage, 'saveSession').mockResolvedValue(undefined);
+    render(<BattleProvider><Probe /></BattleProvider>);
+    startBattle();
+    send({ type: 'damage', combatantId: 'p1', amount: 20 });
+    expect(saveSpy).not.toHaveBeenCalled();
+
+    act(() => control.endSession());
+
+    // The unmount flush does not cover this — the provider stays mounted.
+    // If the pending write were left on its timer, the very next battle's
+    // autosave effect would clear that timer and overwrite the pending
+    // payload, losing the last actions of the battle just left.
+    expect(saveSpy).toHaveBeenCalledTimes(1);
+    expect(saveSpy.mock.calls[0]![0].actions).toHaveLength(1);
+
     saveSpy.mockRestore();
     vi.useRealTimers();
   });
