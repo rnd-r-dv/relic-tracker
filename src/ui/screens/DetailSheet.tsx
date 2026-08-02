@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useBattle } from '../state/BattleProvider';
 import { StatBar } from '../components/StatBar';
 import { EffectChip } from '../components/EffectChip';
+import { CHARGE_RULES } from '../../domain/charge';
 import type { ActiveEffect, Combatant } from '../../domain/types';
 import './DetailSheet.css';
 
@@ -158,7 +159,17 @@ export function DetailSheet({ combatantId, onClose }: { combatantId: string; onC
         <button
           type="button"
           className="sheet__revive"
-          onClick={() => dispatch({ type: 'setAlive', combatantId, alive: true, hp: 1 })}
+          onClick={() => {
+            dispatch({ type: 'setAlive', combatantId, alive: true, hp: 1 });
+            // The spec lists "+25 reviving" alongside "+10 healing" among
+            // the charge the *acting* unit earns, and `setAlive` grants
+            // nothing by design — the plan parked this grant on the UI. So
+            // the reviver named in the attribution selector gets it, and
+            // nobody does when the revive is unattributed.
+            if (sourceId) {
+              dispatch({ type: 'addCharge', combatantId: sourceId, amount: CHARGE_RULES.revive });
+            }
+          }}
         >
           Revive
         </button>

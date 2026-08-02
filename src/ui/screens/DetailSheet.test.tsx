@@ -235,6 +235,47 @@ describe('DetailSheet', () => {
     expect(logLength()).toBe(0);
   });
 
+  // --- revive charge ---------------------------------------------------
+  //
+  // The spec lists "+25 reviving" among the actor-side charge sources, and
+  // the plan explicitly parked it on the UI: "`setAlive` back to true is a
+  // revive: it grants the reviver nothing (the UI dispatches `addCharge`
+  // for that)". `CHARGE_RULES.revive` had no reader anywhere until now.
+
+  const killTarget = async () => {
+    await userEvent.selectOptions(screen.getByLabelText(SOURCE_LABEL), '');
+    await enterAmount('90');
+    await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
+    expect(screen.getByText('0 / 90')).toBeInTheDocument();
+  };
+
+  it('grants the reviver CHARGE_RULES.revive', async () => {
+    renderSheet('e1');
+    await killTarget();
+    const reviver = chargeOf('p1');
+
+    await userEvent.selectOptions(screen.getByLabelText(SOURCE_LABEL), 'p1');
+    await userEvent.click(screen.getByRole('button', { name: 'Revive' }));
+
+    expect(screen.getByText('1 / 90')).toBeInTheDocument();
+    expect(chargeOf('p1')).toBe(reviver + 25);
+  });
+
+  it('revives without granting charge when the reviver is unattributed', async () => {
+    renderSheet('e1');
+    await killTarget();
+    const reviver = chargeOf('p1');
+    const revived = chargeOf('e1');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Revive' }));
+
+    expect(screen.getByText('1 / 90')).toBeInTheDocument();
+    expect(chargeOf('p1')).toBe(reviver);
+    // In particular the charge does not silently land on the revived unit
+    // instead: the spec credits the actor, and there is no actor here.
+    expect(chargeOf('e1')).toBe(revived);
+  });
+
   // --- casterId correctness (self-review requirement) -----------------
   //
   // removeEffect/decayEffect take no registry, so they cannot normalise
