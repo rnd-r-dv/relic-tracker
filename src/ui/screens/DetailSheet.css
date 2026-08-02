@@ -29,6 +29,8 @@
 .sheet__add { display: flex; gap: 6px; margin-top: 6px; }
 .sheet__add select { flex: 1; background: #1c1510; color: var(--parchment); border: 1px solid var(--edge); font: inherit; font-size: 11px; padding: 5px; }
 
+.sheet__steps { list-style: none; padding: 0; margin: 0; }
+
 .sheet__ability { border: 1px solid var(--edge); padding: 7px 8px; margin-top: 5px; background: rgba(28, 21, 14, 0.7); }
 .sheet__ability--ult { border-color: var(--gold-bright); }
 .sheet__ability-top { display: flex; justify-content: space-between; font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: #dccba0; }

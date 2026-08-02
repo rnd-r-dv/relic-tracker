@@ -70,8 +70,12 @@ export function BattleScreen() {
         </button>
 
         <div className="battle__history">
-          <button type="button" onClick={undo} disabled={!canUndo}>Undo</button>
-          <button type="button" onClick={redo} disabled={!canRedo}>Redo</button>
+          {/* Disabled while the turn-start sheet is open: it's editing a
+              frozen snapshot of the proposal, and stepping the session's
+              history sideways underneath that snapshot must not be offered
+              mid-handover. */}
+          <button type="button" onClick={undo} disabled={!canUndo || endingTurn}>Undo</button>
+          <button type="button" onClick={redo} disabled={!canRedo || endingTurn}>Redo</button>
         </div>
       </div>
 

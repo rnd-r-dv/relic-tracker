@@ -1,24 +1,42 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useBattle } from '../state/BattleProvider';
-import { proposeTurnStart } from '../../domain/turnStart';
+import { proposeTurnStart, type TurnStartStep } from '../../domain/turnStart';
 import { nextTurn } from '../../domain/turnOrder';
 import './DetailSheet.css';
 
 export function TurnStartSheet({ onDone }: { onDone: () => void }) {
   const { state, registry, dispatch } = useBattle();
 
-  const upNextId = state ? nextTurn(state.combatants, state.activeId).id : null;
-  const steps = useMemo(
-    () => (state && upNextId ? proposeTurnStart(state, upNextId, registry) : []),
-    [state, upNextId, registry],
-  );
+  // The proposal (and who it's for) is captured once, the instant the sheet
+  // opens, and never recomputed from live `state` afterwards. `skipped` below
+  // holds indices into this exact array — if `state` changed while the sheet
+  // was open (BattleScreen also disables Undo/Redo for this reason, but this
+  // is the load-bearing guard) and `steps` were recomputed from it, a ticked
+  // index could silently end up pointing at a different step than the one the
+  // player actually ticked. The snapshot the player edits must be the
+  // snapshot that gets dispatched.
+  const [{ steps, upNextName }] = useState<{ steps: TurnStartStep[]; upNextName: string }>(() => {
+    const upNextId = state ? nextTurn(state.combatants, state.activeId).id : null;
+    return {
+      steps: state && upNextId ? proposeTurnStart(state, upNextId, registry) : [],
+      upNextName: upNextId && state
+        ? registry.character(state.combatants.find((c) => c.id === upNextId)!.characterId).name
+        : '—',
+    };
+  });
   const [skipped, setSkipped] = useState<Set<number>>(new Set());
 
-  if (!state) return null;
+  // Dismissable by keyboard from anywhere in the sheet, not just by tabbing
+  // to the Cancel button — same convention as DetailSheet.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onDone();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onDone]);
 
-  const upNextName = upNextId
-    ? registry.character(state.combatants.find((c) => c.id === upNextId)!.characterId).name
-    : '—';
+  if (!state) return null;
 
   const toggle = (index: number) =>
     setSkipped((current) => {
