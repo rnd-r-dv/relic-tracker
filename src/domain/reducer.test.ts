@@ -52,6 +52,18 @@ describe('damage', () => {
     expect(at(after, 'p1').ultCharge).toBe(25);
   });
 
+  // Self-inflicted damage (a unit attributed as the source of damage to
+  // itself) must pay charge out once, not twice. The unit already receives
+  // the damage-taken charge as the target; adding the identical
+  // damage-dealt grant on top would double it, which is why the source
+  // selector in the detail sheet also excludes the target. This guard is
+  // what makes the exclusion belt-and-braces rather than load-bearing.
+  it('grants self-attributed damage charge once, not twice', () => {
+    const attributed = reduce(base(), { type: 'damage', combatantId: 'e1', amount: 35, sourceId: 'e1' }, registry);
+    const unattributed = reduce(base(), { type: 'damage', combatantId: 'e1', amount: 35 }, registry);
+    expect(at(attributed, 'e1').ultCharge).toBe(at(unattributed, 'e1').ultCharge);
+  });
+
   it('strips the dead combatant’s Frenzy and Resonance from everyone', () => {
     const seeded = run(base(),
       { type: 'addEffect', combatantId: 'p1', effectId: 'frenzy', stacks: 2, casterId: 'e1' },

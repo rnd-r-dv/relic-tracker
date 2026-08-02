@@ -45,7 +45,10 @@ function applyDamage(s: BattleState, id: string, amount: number, sourceId: strin
   // Charge scales with damage actually dealt — overkill past 0 HP grants nothing.
   const dealt = chargeForDamage(target.hp - hp);
   let next = mapUnit(s, id, (c) => addCharge({ ...c, hp, alive: !died }, dealt));
-  if (sourceId) next = mapUnit(next, sourceId, (c) => addCharge(c, dealt));
+  // `sourceId !== id` guards self-inflicted damage: the target was already
+  // granted `dealt` on the line above, and granting it again as the source
+  // would silently pay out double.
+  if (sourceId && sourceId !== id) next = mapUnit(next, sourceId, (c) => addCharge(c, dealt));
   return died ? settleDeath(next, id, registry) : next;
 }
 
