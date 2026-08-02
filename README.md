@@ -49,9 +49,3 @@ network off and it still loads and tracks battles normally, since all
 battle data lives in the browser's local storage on that device. There is no
 sync between devices; a battle tracked on one device is not visible on
 another.
-
-## Project docs
-
-- Spec: [`docs/superpowers/specs/2026-08-02-relicfighter-card-tracker-design.md`](docs/superpowers/specs/2026-08-02-relicfighter-card-tracker-design.md)
-- Plan: [`docs/superpowers/plans/2026-08-02-core-manual-tracker.md`](docs/superpowers/plans/2026-08-02-core-manual-tracker.md)
-- Task-by-task implementation ledger: [`.superpowers/sdd/2026-08-02-core-manual-tracker/`](.superpowers/sdd/2026-08-02-core-manual-tracker/)
