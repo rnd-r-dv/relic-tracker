@@ -1,15 +1,34 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { deleteDB } from 'idb';
 import App from './App';
-import { DB_NAME } from '../data/storage';
+import { DB_NAME, saveSession } from '../data/storage';
+import { createSession } from '../domain/session';
+import { createBattle } from '../domain/setup';
+import { createRegistry } from '../domain/registry';
+import { BUILTIN_CHARACTERS } from '../data/builtins/characters';
+import { BUILTIN_EFFECTS } from '../data/builtins/effects';
 
 beforeEach(async () => { await deleteDB(DB_NAME); });
 
 const beginBattle = async () => {
   render(<App />);
   await userEvent.click(await screen.findByRole('button', { name: 'Begin battle' }));
+};
+
+// A save already sitting in storage, independent of whatever battle App
+// starts live — used to exercise deleting a second, unrelated row.
+const seedSave = async (id: string, name: string) => {
+  const registry = createRegistry(BUILTIN_CHARACTERS, BUILTIN_EFFECTS);
+  const battle = createBattle({
+    id, name,
+    picks: [
+      { characterId: 'monkey', team: 'player', slot: 1 },
+      { characterId: 'void-reaper', team: 'enemy', slot: 1 },
+    ],
+  }, registry, 0);
+  await saveSession(createSession(battle), { round: 1 }, 0);
 };
 
 describe('App', () => {
@@ -51,6 +70,30 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await userEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
     expect(screen.queryByText(/Skirmish/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument();
+  });
+
+  it('deleting a second save does not resurrect the first deleted active battle', async () => {
+    await seedSave('b-ambush', 'Ambush');
+    await beginBattle();
+    await userEvent.click(screen.getByRole('button', { name: 'Saves' }));
+    await screen.findByText(/Skirmish/);
+    await screen.findByText(/Ambush/);
+
+    const skirmishRow = screen.getByText(/Skirmish/).closest('.sheet__ability') as HTMLElement;
+    await userEvent.click(within(skirmishRow).getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(skirmishRow).getByRole('button', { name: 'Confirm delete' }));
+    expect(screen.queryByText(/Skirmish/)).not.toBeInTheDocument();
+
+    const ambushRow = screen.getByText(/Ambush/).closest('.sheet__ability') as HTMLElement;
+    await userEvent.click(within(ambushRow).getByRole('button', { name: 'Delete' }));
+    await userEvent.click(within(ambushRow).getByRole('button', { name: 'Confirm delete' }));
+
+    // Neither row should be showing, and in particular the already-deleted
+    // active battle ("Skirmish") must not have come back just because a
+    // second, unrelated save was deleted afterward.
+    expect(screen.queryByText(/Skirmish/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ambush/)).not.toBeInTheDocument();
     expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument();
   });
 });

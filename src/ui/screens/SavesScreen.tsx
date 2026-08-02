@@ -7,15 +7,20 @@ export function SavesScreen({ onOpened }: { onOpened: () => void }) {
   const [saves, setSaves] = useState<SaveSummary[]>([]);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
-  // Tracks a save the player just deleted so the optimistic merge below
-  // doesn't re-add it before the next real change to the live battle. The
-  // deletion is real the instant it's clicked — no dispatch happens while
-  // the player sits on this screen, so no autosave fires and nothing should
-  // resurrect the row. Cleared when the live battle's identity changes (a
-  // fresh `startBattle`/`loadBattle`), since a suppression scoped to an id
-  // that's no longer live has nothing left to suppress.
-  const [deletedId, setDeletedId] = useState<string | null>(null);
-  useEffect(() => { setDeletedId(null); }, [state?.id]);
+  // Tracks every save the player has deleted this mount so the optimistic
+  // merge below doesn't re-add any of them before the next real change to
+  // the live battle. A `Set` rather than a single id: deleting a second row
+  // (even one unrelated to the live battle) must not clobber the
+  // suppression of a first, or the first's optimistic entry comes back —
+  // fully interactive with Load and Delete — even though it was
+  // deliberately deleted. Deletion is real the instant it's clicked — no
+  // dispatch happens while the player sits on this screen, so no autosave
+  // fires and nothing should resurrect a suppressed row. Cleared wholesale
+  // when the live battle's identity changes (a fresh
+  // `startBattle`/`loadBattle`), since suppressions scoped to a battle
+  // that's no longer live have nothing left to suppress.
+  const [deletedIds, setDeletedIds] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => { setDeletedIds(new Set()); }, [state?.id]);
 
   // Guards the `setSaves` in `refresh` below: an in-flight fetch can resolve
   // after this screen has unmounted (e.g. the player hit Load and the view
@@ -43,19 +48,23 @@ export function SavesScreen({ onOpened }: { onOpened: () => void }) {
 
   const handleDelete = (id: string) => {
     setConfirmingId(null);
-    // Set synchronously, before the delete even resolves, so the very next
+    // Add synchronously, before the delete even resolves, so the very next
     // render (still showing the pre-delete `saves`) already excludes the
-    // optimistic entry for this id instead of flashing it back in.
-    setDeletedId(id);
+    // optimistic entry for this id instead of flashing it back in. This
+    // only ever grows the suppression set here — it never filters `saves`
+    // itself, so a row that's genuinely re-persisted later (the player
+    // returns to the battle and acts, triggering a fresh autosave) is free
+    // to reappear once it lands.
+    setDeletedIds((current) => new Set(current).add(id));
     void deleteSave(id).then(refresh);
   };
 
   // `state.updatedAt` is stamped once by `createBattle` and never advanced
-  // by the reducer, so forwarding it here would sort a battle loaded from an
-  // old save — or one that's been played a while — by its creation time
-  // instead of "now". The optimistic row means "just touched", by
-  // definition, so it gets the current time at merge time.
-  const displayed: SaveSummary[] = state && state.id !== deletedId && !saves.some((save) => save.id === state.id)
+  // by the reducer, so it doesn't reflect "last touched". Nothing on this
+  // screen sorts by it (the optimistic entry is always prepended first
+  // regardless), but stamping the optimistic row with the current time at
+  // merge time is still the honest value for what "just touched" means.
+  const displayed: SaveSummary[] = state && !deletedIds.has(state.id) && !saves.some((save) => save.id === state.id)
     ? [{ id: state.id, name: state.name, round: state.round, updatedAt: Date.now() }, ...saves]
     : saves;
 
