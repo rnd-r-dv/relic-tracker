@@ -24,7 +24,14 @@ interface BattleContextValue {
   registry: Registry;
   dispatch(action: BattleAction): void;
   startBattle(name: string, picks: CombatantPick[]): void;
-  loadBattle(id: string): Promise<void>;
+  /**
+   * Opens a stored battle. Resolves `true` only when the session was
+   * actually replaced — a missing, unreadable or quarantined record
+   * resolves `false` (and reports through `storageError`) so callers can
+   * refuse to navigate to a battle view still showing the previous battle.
+   * Never rejects.
+   */
+  loadBattle(id: string): Promise<boolean>;
   undo(): void;
   redo(): void;
   canUndo: boolean;
@@ -32,6 +39,12 @@ interface BattleContextValue {
   active: Combatant | null;
   /** The most recent storage failure (autosave, resume, or load), if any. */
   storageError: unknown;
+  /**
+   * Routes a storage failure raised outside this provider (e.g. the saves
+   * list or a delete) into the same channel the autosave uses, so every
+   * storage failure in the app has exactly one place it surfaces.
+   */
+  reportStorageError(error: unknown): void;
   /** Clears `storageError`, e.g. after the UI has shown it to the player. */
   dismissStorageError(): void;
 }
@@ -122,12 +135,29 @@ export function BattleProvider({ children }: { children: ReactNode }) {
     void setLastOpened(battle.id).catch(reportStorageError);
   }, [registry, reportStorageError]);
 
-  const loadBattle = useCallback(async (id: string) => {
-    const restored = await loadSession(id);
-    if (!restored) return;
-    setSession(restored);
-    await setLastOpened(id);
-  }, []);
+  // Reports rather than rejects, and answers whether the session actually
+  // changed. Callers navigate on the answer: a load that failed or found
+  // nothing must leave the player where they are, because the battle view
+  // would otherwise render the *previous* session under the heading of the
+  // one they asked for — indistinguishable from a successful load.
+  const loadBattle = useCallback(async (id: string): Promise<boolean> => {
+    try {
+      const restored = await loadSession(id);
+      if (!restored) {
+        // `loadSession` returns null for a record that is missing or failed
+        // validation (and was therefore quarantined). Either way the player
+        // asked for a battle they cannot have, which is a failure to report.
+        reportStorageError(new Error(`Battle "${id}" could not be read from this device.`));
+        return false;
+      }
+      setSession(restored);
+      await setLastOpened(id);
+      return true;
+    } catch (error) {
+      reportStorageError(error);
+      return false;
+    }
+  }, [reportStorageError]);
 
   const value: BattleContextValue = {
     session,
@@ -145,6 +175,7 @@ export function BattleProvider({ children }: { children: ReactNode }) {
       ? derived.state.combatants.find((c) => c.id === derived.state.activeId) ?? null
       : null,
     storageError,
+    reportStorageError,
     dismissStorageError,
   };
 

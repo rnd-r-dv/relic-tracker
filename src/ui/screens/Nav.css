@@ -21,3 +21,38 @@
   border-color: var(--gold-bright);
   color: var(--gold-bright);
 }
+
+/* Shell-level alert. Sits above the nav (which is itself sticky at z-index 5)
+   so it is visible from every view, not just the battle. */
+.banner {
+  position: relative;
+  z-index: 6;
+  border: 1px solid var(--blood);
+  border-left-width: 3px;
+  background: rgba(150, 69, 60, 0.16);
+  padding: 8px 10px;
+  margin: 6px 6px 0;
+}
+
+.banner__text {
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--parchment);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.banner__detail {
+  font-size: 9px;
+  font-style: italic;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.banner__dismiss {
+  margin-top: 7px;
+  padding: 5px 12px;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}

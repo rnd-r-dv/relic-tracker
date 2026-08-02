@@ -3,7 +3,7 @@ import { useBattle } from '../state/BattleProvider';
 import { deleteSave, listSaves, type SaveSummary } from '../../data/storage';
 
 export function SavesScreen({ onOpened }: { onOpened: () => void }) {
-  const { state, loadBattle } = useBattle();
+  const { state, loadBattle, reportStorageError } = useBattle();
   const [saves, setSaves] = useState<SaveSummary[]>([]);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
@@ -44,7 +44,9 @@ export function SavesScreen({ onOpened }: { onOpened: () => void }) {
   // and `saveSession` in data/storage.ts). Once the persisted row for that
   // id does land, the dedup below prefers it (it carries the real
   // `updatedAt`), so the optimistic entry is only ever a placeholder.
-  useEffect(() => { void refresh(); }, [refresh, state?.id]);
+  // A failed list must not read as "no saves on this device" — that is the
+  // one message on this screen a player would act on destructively.
+  useEffect(() => { void refresh().catch(reportStorageError); }, [refresh, state?.id, reportStorageError]);
 
   const handleDelete = (id: string) => {
     setConfirmingId(null);
@@ -56,7 +58,18 @@ export function SavesScreen({ onOpened }: { onOpened: () => void }) {
     // returns to the battle and acts, triggering a fresh autosave) is free
     // to reappear once it lands.
     setDeletedIds((current) => new Set(current).add(id));
-    void deleteSave(id).then(refresh);
+    // The refresh runs in a `finally` so it happens even when the delete
+    // itself failed: the record is then still on disk and the re-fetched
+    // list puts its row back, rather than leaving the player looking at a
+    // screen that claims a save is gone when it isn't. Either failure is
+    // reported through the provider's single error channel.
+    void (async () => {
+      try {
+        await deleteSave(id);
+      } finally {
+        await refresh();
+      }
+    })().catch(reportStorageError);
   };
 
   // `state.updatedAt` is stamped once by `createBattle` and never advanced
@@ -82,7 +95,18 @@ export function SavesScreen({ onOpened }: { onOpened: () => void }) {
             <span>Round {save.round}</span>
           </div>
           <div className="battle__history">
-            <button type="button" onClick={() => { void loadBattle(save.id).then(onOpened); }}>Load</button>
+            {/* Navigate only when the session was genuinely replaced —
+                `loadBattle` reports its own failures and answers false. */}
+            <button
+              type="button"
+              onClick={() => {
+                void loadBattle(save.id)
+                  .then((opened) => { if (opened) onOpened(); })
+                  .catch(reportStorageError);
+              }}
+            >
+              Load
+            </button>
             {confirmingId === save.id ? (
               <button type="button" onClick={() => handleDelete(save.id)}>
                 Confirm delete

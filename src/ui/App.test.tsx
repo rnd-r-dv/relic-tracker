@@ -1,9 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { deleteDB } from 'idb';
 import App from './App';
 import { DB_NAME, saveSession } from '../data/storage';
+import * as storage from '../data/storage';
 import { createSession } from '../domain/session';
 import { createBattle } from '../domain/setup';
 import { createRegistry } from '../domain/registry';
@@ -105,4 +106,47 @@ describe('App', () => {
     expect(screen.queryByText(/Skirmish/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Ambush/)).not.toBeInTheDocument();
   });
+
+  // --- storage failures must be visible ------------------------------
+  //
+  // BattleProvider deliberately does not throw on a failed write (that
+  // would unmount the live battle to report a storage hiccup), so the
+  // shell is the only thing standing between a failed autosave and the
+  // player believing their battle is safely stored.
+  it('shows a dismissible banner when a save fails', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(storage, 'saveSession').mockRejectedValue(new Error('disk full'));
+
+    await beginBattle();
+
+    expect(await screen.findByText(/Progress may not be stored on this device/))
+      .toBeInTheDocument();
+    // The underlying reason is surfaced too, so a bug report can name it.
+    expect(screen.getByText(/disk full/)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText(/Progress may not be stored on this device/)).toBeNull();
+    quiet.mockRestore();
+  });
+
+  it('keeps the player on Saves and reports the failure when a load fails', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await seedSave('b-ambush', 'Ambush');
+    await beginBattle();
+    await userEvent.click(screen.getByRole('button', { name: 'Saves' }));
+    const ambushRow = (await screen.findByText(/Ambush/)).closest('.sheet__ability') as HTMLElement;
+
+    vi.spyOn(storage, 'loadSession').mockRejectedValueOnce(new Error('db unreadable'));
+    await userEvent.click(within(ambushRow).getByRole('button', { name: 'Load' }));
+
+    // A failed load must not navigate: doing so would show the *previous*
+    // battle under the heading of the one the player asked for.
+    expect(await screen.findByText(/Progress may not be stored on this device/))
+      .toBeInTheDocument();
+    expect(screen.getByText('Saved battles')).toBeInTheDocument();
+    expect(screen.queryByText(/moves$/)).toBeNull();
+    quiet.mockRestore();
+  });
 });
+
+afterEach(() => { vi.restoreAllMocks(); });
