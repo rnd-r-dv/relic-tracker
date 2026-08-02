@@ -1,0 +1,53 @@
+.plate {
+  border: 1px solid var(--edge);
+  background: var(--plate);
+  padding: 7px 8px;
+  margin-bottom: 6px;
+  position: relative;
+  width: 100%;
+  text-align: left;
+  display: block;
+}
+
+.plate::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 2px;
+  background: var(--accent, var(--edge-bright));
+}
+
+.plate--dim { opacity: 0.62; }
+.plate--dead { opacity: 0.4; filter: grayscale(0.7); }
+
+.plate--active {
+  border-color: var(--gold-bright);
+  background: var(--plate-active);
+  box-shadow: 0 0 0 1px rgba(233, 200, 119, 0.25), 0 0 20px rgba(233, 200, 119, 0.12);
+}
+
+.plate__open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.plate__top { display: flex; justify-content: space-between; align-items: baseline; }
+.plate__name { font-size: 12.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent, var(--gold-bright)); }
+.plate__hp { font-size: 10px; color: #b5a684; font-variant-numeric: tabular-nums; }
+.plate__role { font-size: 8.5px; font-style: italic; color: var(--faint); margin-top: 1px; }
+
+.plate__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 8px; }
+.plate__action { font-size: 9.5px; padding: 7px 3px; text-align: center; color: #dccba0; }
+.plate__action--ult {
+  grid-column: 1 / -1;
+  border-color: var(--gold-bright);
+  color: #1a1208;
+  background: linear-gradient(180deg, var(--gold-pale), var(--gold));
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}

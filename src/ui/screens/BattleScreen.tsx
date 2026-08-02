@@ -1,0 +1,63 @@
+import { useState } from 'react';
+import { useBattle } from '../state/BattleProvider';
+import { UnitPlate } from '../components/UnitPlate';
+import { Vine } from '../components/Vine';
+import { nextTurn } from '../../domain/turnOrder';
+import type { TeamId } from '../../domain/types';
+import './BattleScreen.css';
+
+export function BattleScreen() {
+  const { state, registry, active, dispatch, undo, redo, canUndo, canRedo } = useBattle();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  if (!state || !active) return null;
+
+  const activeName = registry.character(active.characterId).name;
+  const upNext = nextTurn(state.combatants, state.activeId).id;
+  const upNextName = upNext
+    ? registry.character(state.combatants.find((c) => c.id === upNext)!.characterId).name
+    : '—';
+
+  const team = (id: TeamId) =>
+    state.combatants.filter((c) => c.team === id).sort((a, b) => a.slot - b.slot);
+
+  const plates = (id: TeamId) =>
+    team(id).map((c) => (
+      <UnitPlate
+        key={c.id}
+        combatant={c}
+        active={c.id === state.activeId}
+        showActions={c.id === state.activeId}
+        onSelect={setSelectedId}
+      />
+    ));
+
+  return (
+    <div className="screen">
+      <Vine corner="tl" />
+      <h1 className="screen__title">Round {state.round}</h1>
+      <p className="screen__subtitle">{activeName} moves</p>
+
+      <p className="section-label">Adversaries</p>
+      {plates('enemy')}
+
+      <p className="section-label">Your band</p>
+      {plates('player')}
+
+      <button
+        type="button"
+        className="battle__end-turn"
+        onClick={() => dispatch({ type: 'endTurn', steps: [] })}
+      >
+        End turn ▸ {upNextName}
+      </button>
+
+      <div className="battle__history">
+        <button type="button" onClick={undo} disabled={!canUndo}>Undo</button>
+        <button type="button" onClick={redo} disabled={!canRedo}>Redo</button>
+      </div>
+
+      {selectedId && <p className="screen__subtitle">Selected: {selectedId}</p>}
+    </div>
+  );
+}
