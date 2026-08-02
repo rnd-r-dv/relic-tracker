@@ -1,0 +1,30 @@
+.chip {
+  font-size: 8.5px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border: 1px solid var(--leaf);
+  color: #c3dc95;
+  background: rgba(107, 143, 62, 0.13);
+  white-space: nowrap;
+}
+
+.chip--debuff {
+  border-color: var(--blood);
+  color: #e6ab9f;
+  background: rgba(150, 69, 60, 0.14);
+}
+
+.chip--add {
+  border-style: dashed;
+  border-color: var(--edge);
+  color: var(--muted);
+  background: none;
+}
+
+.chip-row {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}

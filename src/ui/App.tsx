@@ -1,6 +1,3 @@
-// Placeholder root component. Task 13 replaces this with the real themed app.
-function App() {
-  return <div>Relicfighter Card Tracker</div>
+export default function App() {
+  return <div className="screen"><h1 className="screen__title">Relicfighter</h1></div>;
 }
-
-export default App

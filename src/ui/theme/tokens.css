@@ -1,0 +1,21 @@
+:root {
+  --ink: #0f0b07;
+  --plate: linear-gradient(180deg, #221a12, #171009);
+  --plate-active: linear-gradient(180deg, #302514, #18120a);
+  --edge: #4e3d21;
+  --edge-bright: #8a6a2f;
+  --gold: #c8a45a;
+  --gold-bright: #e9c877;
+  --gold-pale: #f7e6ae;
+  --parchment: #e8dcc0;
+  --muted: #8a7852;
+  --faint: #7d6d50;
+  --leaf: #6b8f3e;
+  --leaf-deep: #4d6d2c;
+  --blood: #96453c;
+  --hp: linear-gradient(180deg, #84ab55, #4d6d2c);
+  --hp-low: linear-gradient(180deg, #c46a3a, #8a3f22);
+  --charge: linear-gradient(90deg, #c8a45a, #f7e6ae);
+  --serif: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+  --track: #0b0806;
+}
