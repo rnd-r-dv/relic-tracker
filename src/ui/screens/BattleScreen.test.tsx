@@ -104,4 +104,52 @@ describe('BattleScreen', () => {
     // confirm the overgrowth ornament rendered for this plate.
     expect(voidReaper.querySelectorAll('svg.vine').length).toBe(2);
   });
+
+  // --- wide-screen layout structure -------------------------------------
+  //
+  // jsdom doesn't run CSS, so none of this can prove the `@media (min-width:
+  // 900px)` grid actually reflows pixels on a real 1024px window — that part
+  // stays visual-only. What's genuinely assertable, and what a fixed-position
+  // overlay would fail, is that a sheet is wired into the DOM as a sibling of
+  // `.screen` under a shared `.battle-layout` container rather than nested
+  // inside `.screen` or detached from it — that's the structural precondition
+  // the CSS grid (`.battle-layout--panel`) relies on to reserve a real column
+  // for the sheet instead of the sheet floating on top of the roster.
+  it('wires the detail sheet as a sibling of the overview, not nested inside it', async () => {
+    renderBattle();
+    const monkey = screen.getByRole('group', { name: /Monkey/ });
+    await userEvent.click(within(monkey).getByRole('button', { name: /Monkey/ }));
+
+    const sheet = screen.getByRole('complementary', { name: 'Monkey detail' });
+    const overview = screen.getByText('Adversaries').closest('.screen');
+    expect(overview).not.toBeNull();
+
+    expect(sheet.closest('.screen')).toBeNull();
+    expect(sheet.parentElement).toBe(overview!.parentElement);
+    expect(sheet.parentElement!.className).toContain('battle-layout');
+  });
+
+  it('wires the turn-start sheet the same way, as a sibling of the overview', async () => {
+    renderBattle();
+    await userEvent.click(screen.getByRole('button', { name: /End turn/ }));
+
+    const sheet = screen.getByRole('dialog', { name: /turn begins/i });
+    const overview = screen.getByText('Adversaries').closest('.screen');
+    expect(overview).not.toBeNull();
+
+    expect(sheet.closest('.screen')).toBeNull();
+    expect(sheet.parentElement).toBe(overview!.parentElement);
+    expect(sheet.parentElement!.className).toContain('battle-layout');
+  });
+
+  it('only reserves the second grid track while a sheet is actually open', async () => {
+    renderBattle();
+    const layout = screen.getByText('Adversaries').closest('.battle-layout');
+    expect(layout).not.toBeNull();
+    expect(layout!.className).not.toContain('battle-layout--panel');
+
+    const monkey = screen.getByRole('group', { name: /Monkey/ });
+    await userEvent.click(within(monkey).getByRole('button', { name: /Monkey/ }));
+    expect(layout!.className).toContain('battle-layout--panel');
+  });
 });

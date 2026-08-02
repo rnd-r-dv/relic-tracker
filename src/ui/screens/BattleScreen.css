@@ -1,3 +1,26 @@
+/* On a wide (Windows) viewport, a sheet sits beside the overview as a real
+   second panel: while one is open, `.battle-layout` splits into two grid
+   tracks so `.screen` reflows into the remaining space rather than a
+   fixed-position sheet floating on top of it (which used to overlap the
+   roster at common laptop widths). With no sheet open there's nothing to
+   reserve space for, so it stays a single column and the overview keeps its
+   full width. Below the breakpoint this rule doesn't apply at all — the
+   sheet still slides up from the bottom over the overview, unchanged. */
+@media (min-width: 900px) {
+  .battle-layout--panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    align-items: start;
+    gap: 20px;
+    max-width: 1260px;
+    margin: 0 auto;
+  }
+
+  .battle-layout--panel .screen {
+    margin: 14px 0 28px;
+  }
+}
+
 .round-flourish {
   position: relative;
   height: 26px;

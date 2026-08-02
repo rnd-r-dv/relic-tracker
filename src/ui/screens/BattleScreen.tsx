@@ -35,34 +35,44 @@ export function BattleScreen() {
       />
     ));
 
+  // A sheet (detail or turn-start) is a sibling of `.screen`, not nested
+  // inside it, so a wide viewport can lay the two out as separate grid
+  // tracks — the overview reflows into the remaining space instead of the
+  // sheet floating on top of it. The `--panel` modifier only reserves that
+  // second track while a sheet is actually open, so the overview still gets
+  // the full width the rest of the time.
+  const panelOpen = selectedId !== null || endingTurn;
+
   return (
-    <div className="screen">
-      <Vine corner="tl" />
-      <h1 className="screen__title">Round {state.round}</h1>
-      <p className="screen__subtitle">{activeName} moves</p>
-      <div className="round-flourish" aria-hidden="true">
+    <div className={`battle-layout${panelOpen ? ' battle-layout--panel' : ''}`}>
+      <div className="screen">
         <Vine corner="tl" />
-        <span className="round-flourish__seal" />
-        <Vine corner="br" />
-      </div>
+        <h1 className="screen__title">Round {state.round}</h1>
+        <p className="screen__subtitle">{activeName} moves</p>
+        <div className="round-flourish" aria-hidden="true">
+          <Vine corner="tl" />
+          <span className="round-flourish__seal" />
+          <Vine corner="br" />
+        </div>
 
-      <p className="section-label">Adversaries</p>
-      {plates('enemy')}
+        <p className="section-label">Adversaries</p>
+        {plates('enemy')}
 
-      <p className="section-label">Your band</p>
-      {plates('player')}
+        <p className="section-label">Your band</p>
+        {plates('player')}
 
-      <button
-        type="button"
-        className="battle__end-turn"
-        onClick={() => setEndingTurn(true)}
-      >
-        End turn ▸ {upNextName}
-      </button>
+        <button
+          type="button"
+          className="battle__end-turn"
+          onClick={() => setEndingTurn(true)}
+        >
+          End turn ▸ {upNextName}
+        </button>
 
-      <div className="battle__history">
-        <button type="button" onClick={undo} disabled={!canUndo}>Undo</button>
-        <button type="button" onClick={redo} disabled={!canRedo}>Redo</button>
+        <div className="battle__history">
+          <button type="button" onClick={undo} disabled={!canUndo}>Undo</button>
+          <button type="button" onClick={redo} disabled={!canRedo}>Redo</button>
+        </div>
       </div>
 
       {selectedId && <DetailSheet combatantId={selectedId} onClose={() => setSelectedId(null)} />}

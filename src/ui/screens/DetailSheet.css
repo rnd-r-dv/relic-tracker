@@ -37,15 +37,20 @@
 .sheet__close { width: 100%; margin-top: 12px; padding: 9px; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; }
 
 /* On a wide (Windows) viewport the sheet is a second panel beside the
-   overview rather than a sheet sliding up from the bottom of the screen. */
+   overview rather than a sheet sliding up from the bottom of the screen.
+   `.battle-layout--panel` (BattleScreen.css) is what actually reserves the
+   column for it — here we just stop taking the sheet out of flow (no more
+   `position: fixed`) so it can sit in that column instead of floating over
+   whatever happens to be underneath it, and pin it to the top of its own
+   column with `sticky` so it stays visible while the overview scrolls. */
 @media (min-width: 900px) {
   .sheet {
-    left: auto;
+    position: sticky;
     top: 14px;
-    bottom: 14px;
-    right: 14px;
-    width: 320px;
-    max-height: none;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    max-height: calc(100vh - 28px);
     border-top: none;
     border: 1px solid var(--edge-bright);
   }

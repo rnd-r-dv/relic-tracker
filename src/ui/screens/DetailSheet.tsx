@@ -7,6 +7,10 @@ import './DetailSheet.css';
 
 export function DetailSheet({ combatantId, onClose }: { combatantId: string; onClose: () => void }) {
   const { state, registry, dispatch } = useBattle();
+  // Invariant: the registry always ships with a non-empty built-in effect
+  // list (BUILTIN_EFFECTS), so registry.effects[0] is never undefined in
+  // practice. The `!` documents that assumption rather than silently
+  // producing `undefined` as the initial select value if it were ever wrong.
   const [pendingEffect, setPendingEffect] = useState(registry.effects[0]!.id);
 
   // Dismissable by keyboard from anywhere in the sheet, not just by tabbing
