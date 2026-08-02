@@ -1,0 +1,54 @@
+.sheet {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  max-height: 88vh;
+  overflow-y: auto;
+  border-top: 2px solid var(--edge-bright);
+  background: radial-gradient(120% 60% at 50% 0%, #221a10 0%, #120d08 70%);
+  padding: 0 14px 18px;
+  z-index: 10;
+}
+
+.sheet__grip { width: 44px; height: 3px; background: var(--edge); margin: 8px auto 10px; }
+.sheet__crest { text-align: center; padding-bottom: 10px; border-bottom: 1px solid var(--edge); }
+.sheet__name { font-size: 17px; letter-spacing: 0.13em; text-transform: uppercase; color: var(--gold-bright); margin: 0; }
+.sheet__role { font-size: 9px; font-style: italic; color: var(--muted); margin-top: 3px; }
+
+.sheet__stat {
+  display: flex; justify-content: space-between;
+  font-size: 9px; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--muted); margin-top: 12px;
+}
+
+.sheet__stepper { display: flex; align-items: center; gap: 7px; margin-top: 6px; }
+.sheet__stepper button { width: 34px; height: 30px; font-size: 11px; }
+.sheet__stepper-value { flex: 1; text-align: center; font-size: 16px; font-variant-numeric: tabular-nums; }
+
+.sheet__revive { width: 100%; margin-top: 8px; padding: 8px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-bright); border-color: var(--gold-bright); }
+
+.sheet__add { display: flex; gap: 6px; margin-top: 6px; }
+.sheet__add select { flex: 1; background: #1c1510; color: var(--parchment); border: 1px solid var(--edge); font: inherit; font-size: 11px; padding: 5px; }
+
+.sheet__ability { border: 1px solid var(--edge); padding: 7px 8px; margin-top: 5px; background: rgba(28, 21, 14, 0.7); }
+.sheet__ability--ult { border-color: var(--gold-bright); }
+.sheet__ability-top { display: flex; justify-content: space-between; font-size: 10.5px; letter-spacing: 0.07em; text-transform: uppercase; color: #dccba0; }
+.sheet__ability-text { font-size: 9px; color: var(--muted); font-style: italic; margin-top: 3px; line-height: 1.45; }
+.sheet__passive { font-size: 9px; color: var(--faint); font-style: italic; line-height: 1.5; margin-top: 10px; border-top: 1px solid #3a2e18; padding-top: 8px; }
+.sheet__close { width: 100%; margin-top: 12px; padding: 9px; font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase; }
+
+/* On a wide (Windows) viewport the sheet is a second panel beside the
+   overview rather than a sheet sliding up from the bottom of the screen. */
+@media (min-width: 900px) {
+  .sheet {
+    left: auto;
+    top: 14px;
+    bottom: 14px;
+    right: 14px;
+    width: 320px;
+    max-height: none;
+    border-top: none;
+    border: 1px solid var(--edge-bright);
+  }
+
+  .sheet__grip { display: none; }
+}

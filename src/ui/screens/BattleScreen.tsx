@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useBattle } from '../state/BattleProvider';
 import { UnitPlate } from '../components/UnitPlate';
 import { Vine } from '../components/Vine';
+import { DetailSheet } from './DetailSheet';
 import { nextTurn } from '../../domain/turnOrder';
 import type { TeamId } from '../../domain/types';
 import './BattleScreen.css';
@@ -62,7 +63,7 @@ export function BattleScreen() {
         <button type="button" onClick={redo} disabled={!canRedo}>Redo</button>
       </div>
 
-      {selectedId && <p className="screen__subtitle">Selected: {selectedId}</p>}
+      {selectedId && <DetailSheet combatantId={selectedId} onClose={() => setSelectedId(null)} />}
     </div>
   );
 }
