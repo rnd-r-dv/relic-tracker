@@ -4,6 +4,7 @@ import { useBattle } from '../state/BattleProvider';
 import { isUltReady } from '../../domain/charge';
 import { StatBar } from './StatBar';
 import { EffectChip } from './EffectChip';
+import { Vine } from './Vine';
 import './UnitPlate.css';
 
 export function UnitPlate({
@@ -74,6 +75,13 @@ export function UnitPlate({
             );
           })}
         </div>
+      )}
+
+      {!combatant.alive && (
+        <>
+          <Vine corner="tl" />
+          <Vine corner="br" />
+        </>
       )}
     </div>
   );

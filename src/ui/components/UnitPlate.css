@@ -19,6 +19,7 @@
 
 .plate--dim { opacity: 0.62; }
 .plate--dead { opacity: 0.4; filter: grayscale(0.7); }
+.plate--dead .vine { width: 46px; height: 46px; }
 
 .plate--active {
   border-color: var(--gold-bright);
@@ -37,15 +38,15 @@
 
 .plate__top { display: flex; justify-content: space-between; align-items: baseline; }
 .plate__name { font-size: 12.5px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--accent, var(--gold-bright)); }
-.plate__hp { font-size: 10px; color: #b5a684; font-variant-numeric: tabular-nums; }
+.plate__hp { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .plate__role { font-size: 8.5px; font-style: italic; color: var(--faint); margin-top: 1px; }
 
 .plate__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 8px; }
-.plate__action { font-size: 9.5px; padding: 7px 3px; text-align: center; color: #dccba0; }
+.plate__action { font-size: 9.5px; padding: 7px 3px; text-align: center; color: var(--parchment); }
 .plate__action--ult {
   grid-column: 1 / -1;
   border-color: var(--gold-bright);
-  color: #1a1208;
+  color: var(--ink);
   background: linear-gradient(180deg, var(--gold-pale), var(--gold));
   font-weight: 700;
   letter-spacing: 0.16em;

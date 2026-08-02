@@ -37,6 +37,11 @@ export function BattleScreen() {
       <Vine corner="tl" />
       <h1 className="screen__title">Round {state.round}</h1>
       <p className="screen__subtitle">{activeName} moves</p>
+      <div className="round-flourish" aria-hidden="true">
+        <Vine corner="tl" />
+        <span className="round-flourish__seal" />
+        <Vine corner="br" />
+      </div>
 
       <p className="section-label">Adversaries</p>
       {plates('enemy')}
