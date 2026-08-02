@@ -3,13 +3,15 @@ import { useBattle } from '../state/BattleProvider';
 import { UnitPlate } from '../components/UnitPlate';
 import { Vine } from '../components/Vine';
 import { DetailSheet } from './DetailSheet';
+import { TurnStartSheet } from './TurnStartSheet';
 import { nextTurn } from '../../domain/turnOrder';
 import type { TeamId } from '../../domain/types';
 import './BattleScreen.css';
 
 export function BattleScreen() {
-  const { state, registry, active, dispatch, undo, redo, canUndo, canRedo } = useBattle();
+  const { state, registry, active, undo, redo, canUndo, canRedo } = useBattle();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [endingTurn, setEndingTurn] = useState(false);
 
   if (!state || !active) return null;
 
@@ -53,7 +55,7 @@ export function BattleScreen() {
       <button
         type="button"
         className="battle__end-turn"
-        onClick={() => dispatch({ type: 'endTurn', steps: [] })}
+        onClick={() => setEndingTurn(true)}
       >
         End turn ▸ {upNextName}
       </button>
@@ -64,6 +66,7 @@ export function BattleScreen() {
       </div>
 
       {selectedId && <DetailSheet combatantId={selectedId} onClose={() => setSelectedId(null)} />}
+      {endingTurn && <TurnStartSheet onDone={() => setEndingTurn(false)} />}
     </div>
   );
 }
