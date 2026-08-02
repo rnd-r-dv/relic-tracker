@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { deleteDB } from 'idb';
 import { BattleProvider, useBattle } from '../state/BattleProvider';
@@ -8,6 +8,27 @@ import { DetailSheet } from './DetailSheet';
 import { DB_NAME } from '../../data/storage';
 
 beforeEach(async () => { await deleteDB(DB_NAME); });
+
+/**
+ * Attribution moves a charge bar on a unit the sheet is not showing, and
+ * "one action, not N" is a claim about the action list rather than the DOM,
+ * so both need to be observable from outside the sheet.
+ */
+function Probe() {
+  const { state, log } = useBattle();
+  if (!state) return null;
+  return (
+    <div>
+      <span data-testid="log-length">{log.length}</span>
+      {state.combatants.map((c) => (
+        <span key={c.id} data-testid={`charge-${c.id}`}>{c.ultCharge}</span>
+      ))}
+    </div>
+  );
+}
+
+const chargeOf = (id: string) => Number(screen.getByTestId(`charge-${id}`).textContent);
+const logLength = () => Number(screen.getByTestId('log-length').textContent);
 
 function Harness({ id = 'p1' }: { id?: string }) {
   const { state, startBattle } = useBattle();
@@ -18,10 +39,22 @@ function Harness({ id = 'p1' }: { id?: string }) {
     ]);
     return null;
   }
-  return <DetailSheet combatantId={id} onClose={() => {}} />;
+  return (
+    <>
+      <Probe />
+      <DetailSheet combatantId={id} onClose={() => {}} />
+    </>
+  );
 }
 
 const renderSheet = (id?: string) => render(<BattleProvider><Harness id={id} /></BattleProvider>);
+
+const SOURCE_LABEL = 'Dealt by / healed by';
+const enterAmount = async (amount: string) => {
+  const field = screen.getByLabelText('Exact amount');
+  await userEvent.clear(field);
+  if (amount) await userEvent.type(field, amount);
+};
 
 describe('DetailSheet', () => {
   it('shows the character crest, HP and charge', () => {
@@ -78,6 +111,128 @@ describe('DetailSheet', () => {
     }
     expect(screen.getByText('0 / 120')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Revive' })).toBeInTheDocument();
+  });
+
+  // --- attribution ("dealt by" / "healed by") -------------------------
+  //
+  // `applyDamage` grants charge-for-damage-dealt only when `sourceId` is
+  // set, and `heal` charges only a named `healerId`. Before this existed no
+  // UI call site passed either, so the victim accrued charge and the
+  // attacker never did — the bars read authoritative and were wrong.
+
+  it('defaults the source to the active combatant, never to the target', () => {
+    // Monkey (p1) is active; the sheet is showing Void Reaper (e1).
+    renderSheet('e1');
+    expect((screen.getByLabelText(SOURCE_LABEL) as HTMLSelectElement).value).toBe('p1');
+  });
+
+  it('falls back to unattributed when the active combatant is the target', () => {
+    renderSheet('p1');
+    expect((screen.getByLabelText(SOURCE_LABEL) as HTMLSelectElement).value).toBe('');
+  });
+
+  it('does not offer the target as its own source', () => {
+    renderSheet('e1');
+    const select = screen.getByLabelText(SOURCE_LABEL);
+    expect(within(select).getByRole('option', { name: 'Monkey' })).toBeInTheDocument();
+    expect(within(select).queryByRole('option', { name: 'Void Reaper' })).toBeNull();
+  });
+
+  it('moves both charge bars when damage is attributed', async () => {
+    renderSheet('e1');
+    const before = { target: chargeOf('e1'), source: chargeOf('p1') };
+
+    await enterAmount('35');
+    await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
+
+    expect(screen.getByText('55 / 90')).toBeInTheDocument();
+    // 35 damage dealt = 3 × CHARGE_RULES.perTenDamage = 6, to each side.
+    expect(chargeOf('e1')).toBe(before.target + 6);
+    expect(chargeOf('p1')).toBe(before.source + 6);
+  });
+
+  it('moves only the target’s charge bar when unattributed', async () => {
+    renderSheet('e1');
+    const before = { target: chargeOf('e1'), source: chargeOf('p1') };
+
+    await userEvent.selectOptions(screen.getByLabelText(SOURCE_LABEL), '');
+    await enterAmount('35');
+    await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
+
+    expect(chargeOf('e1')).toBe(before.target + 6);
+    expect(chargeOf('p1')).toBe(before.source);
+  });
+
+  it('keeps the chosen source across taps', async () => {
+    renderSheet('e1');
+    const source = chargeOf('p1');
+
+    // Deliberately move off the default, then act twice without re-picking.
+    await userEvent.selectOptions(screen.getByLabelText(SOURCE_LABEL), '');
+    await enterAmount('20');
+    await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
+
+    expect(screen.getByText('50 / 90')).toBeInTheDocument();
+    expect(chargeOf('p1')).toBe(source);
+    expect((screen.getByLabelText(SOURCE_LABEL) as HTMLSelectElement).value).toBe('');
+  });
+
+  it('charges the named healer when healing', async () => {
+    renderSheet('e1');
+    await enterAmount('35');
+    await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
+    const source = chargeOf('p1');
+
+    await enterAmount('20');
+    await userEvent.click(screen.getByRole('button', { name: 'Heal' }));
+
+    expect(screen.getByText('75 / 90')).toBeInTheDocument();
+    expect(chargeOf('p1')).toBe(source + 10); // CHARGE_RULES.heal
+  });
+
+  it('attributes the ±1/±5 steppers to the same source', async () => {
+    renderSheet('e1');
+    await enterAmount('35');
+    await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
+    const source = chargeOf('p1');
+
+    // Healing grants the healer a flat CHARGE_RULES.heal, so a +5 stepper
+    // tap is observable where a −5 tap would not be (5 damage rounds to 0
+    // charge). This pins that the steppers go through the same attribution
+    // as the exact-amount buttons.
+    await userEvent.click(screen.getByRole('button', { name: 'Heal 5' }));
+
+    expect(screen.getByText('60 / 90')).toBeInTheDocument();
+    expect(chargeOf('p1')).toBe(source + 10);
+  });
+
+  // --- exact amount entry ---------------------------------------------
+
+  it('applies an exact amount as a single action', async () => {
+    renderSheet('e1');
+    expect(logLength()).toBe(0);
+
+    await enterAmount('90');
+    await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
+
+    // One action, therefore one log entry and one undo step — not the 18
+    // taps of "Damage 5" the stepper would have needed.
+    expect(screen.getByText('0 / 90')).toBeInTheDocument();
+    expect(logLength()).toBe(1);
+  });
+
+  it('rejects non-positive and non-numeric amounts without dispatching', async () => {
+    renderSheet('e1');
+
+    for (const bad of ['0', '-5', 'abc', '2.5', '']) {
+      await enterAmount(bad);
+      await userEvent.click(screen.getByRole('button', { name: 'Damage' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Heal' }));
+    }
+
+    expect(screen.getByText('90 / 90')).toBeInTheDocument();
+    expect(logLength()).toBe(0);
   });
 
   // --- casterId correctness (self-review requirement) -----------------

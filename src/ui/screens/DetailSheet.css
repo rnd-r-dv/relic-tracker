@@ -24,6 +24,21 @@
 .sheet__stepper button { width: 34px; height: 30px; font-size: 11px; }
 .sheet__stepper-value { flex: 1; text-align: center; font-size: 16px; font-variant-numeric: tabular-nums; }
 
+.sheet__entry { display: flex; align-items: center; gap: 7px; margin-top: 6px; }
+.sheet__entry input {
+  flex: 1; min-width: 0;
+  background: #1c1510; color: var(--parchment); border: 1px solid var(--edge);
+  font: inherit; font-size: 14px; font-variant-numeric: tabular-nums;
+  text-align: center; padding: 5px;
+}
+.sheet__entry button { padding: 6px 10px; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; }
+
+.sheet__source {
+  width: 100%; margin-top: 6px;
+  background: #1c1510; color: var(--parchment); border: 1px solid var(--edge);
+  font: inherit; font-size: 11px; padding: 5px;
+}
+
 .sheet__revive { width: 100%; margin-top: 8px; padding: 8px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold-bright); border-color: var(--gold-bright); }
 
 .sheet__add { display: flex; gap: 6px; margin-top: 6px; }
