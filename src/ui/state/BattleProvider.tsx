@@ -30,6 +30,10 @@ interface BattleContextValue {
   canUndo: boolean;
   canRedo: boolean;
   active: Combatant | null;
+  /** The most recent storage failure (autosave, resume, or load), if any. */
+  storageError: unknown;
+  /** Clears `storageError`, e.g. after the UI has shown it to the player. */
+  dismissStorageError(): void;
 }
 
 const BattleContext = createContext<BattleContextValue | null>(null);
@@ -47,12 +51,22 @@ export function BattleProvider({ children }: { children: ReactNode }) {
 
   // Storage failures are not awaited by callers (dispatch/startBattle/undo/redo
   // are all synchronous from the UI's point of view), so a rejected write has
-  // nowhere to go. Stash it and re-throw during render so the nearest error
-  // boundary can act on it instead of it vanishing as an unhandled rejection.
+  // nowhere to go. A failure must never be silently lost, but it must also
+  // never take down the battle screen — there is no error boundary in this
+  // app, and this provider is the sole holder of the in-memory session, so
+  // throwing during render would unmount the live battle to "handle" a
+  // storage hiccup. Instead: log unconditionally (so the failure is visible
+  // even if this component has already unmounted, e.g. the unmount-flush
+  // path below, where the state setter becomes a no-op) and expose the error
+  // through context as a non-blocking value the UI can render and dismiss.
   const [storageError, setStorageError] = useState<unknown>(null);
-  // Wrap in a functional updater so an error that happens to be a function
-  // itself is stored as-is rather than invoked by React as an updater.
-  const reportStorageError = useCallback((error: unknown) => setStorageError(() => error), []);
+  const reportStorageError = useCallback((error: unknown) => {
+    console.error('BattleProvider: storage operation failed', error);
+    // Wrap in a functional updater so an error that happens to be a function
+    // itself is stored as-is rather than invoked by React as an updater.
+    setStorageError(() => error);
+  }, []);
+  const dismissStorageError = useCallback(() => setStorageError(null), []);
 
   const derived = useMemo(
     () => (session ? replay(session, registry) : null),
@@ -115,8 +129,6 @@ export function BattleProvider({ children }: { children: ReactNode }) {
     await setLastOpened(id);
   }, []);
 
-  if (storageError) throw storageError;
-
   const value: BattleContextValue = {
     session,
     state: derived?.state ?? null,
@@ -132,6 +144,8 @@ export function BattleProvider({ children }: { children: ReactNode }) {
     active: derived
       ? derived.state.combatants.find((c) => c.id === derived.state.activeId) ?? null
       : null,
+    storageError,
+    dismissStorageError,
   };
 
   return <BattleContext.Provider value={value}>{children}</BattleContext.Provider>;
