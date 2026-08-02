@@ -69,8 +69,14 @@ describe('App', () => {
     await screen.findByText(/Skirmish/);
     await userEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await userEvent.click(screen.getByRole('button', { name: 'Confirm delete' }));
-    expect(screen.queryByText(/Skirmish/)).not.toBeInTheDocument();
+    // `handleDelete` fires the IndexedDB delete and the follow-up refresh
+    // without the click handler awaiting them, so the row is only guaranteed
+    // gone once the post-delete list has actually landed. Wait for that
+    // settled DOM first — asserting absence straight after the click passes
+    // or fails on whether the round trip happened to finish inside
+    // userEvent's act flush, which is CPU-load dependent.
     expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/Skirmish/)).not.toBeInTheDocument();
   });
 
   it('deleting a second save does not resurrect the first deleted active battle', async () => {
@@ -91,9 +97,12 @@ describe('App', () => {
 
     // Neither row should be showing, and in particular the already-deleted
     // active battle ("Skirmish") must not have come back just because a
-    // second, unrelated save was deleted afterward.
+    // second, unrelated save was deleted afterward. The empty-list message
+    // is awaited first: it is the observable proof that the delete and its
+    // refresh have both landed, so the two absence assertions below are made
+    // against the settled DOM rather than racing the IndexedDB round trip.
+    expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument();
     expect(screen.queryByText(/Skirmish/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Ambush/)).not.toBeInTheDocument();
-    expect(await screen.findByText(/Nothing saved yet/)).toBeInTheDocument();
   });
 });
