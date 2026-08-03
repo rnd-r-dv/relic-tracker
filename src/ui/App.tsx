@@ -5,6 +5,7 @@ import { SetupScreen } from './screens/SetupScreen';
 import { LogScreen } from './screens/LogScreen';
 import { SavesScreen } from './screens/SavesScreen';
 import { useBackHandler } from './native/useBackHandler';
+import { NativeBack } from './native/NativeBack';
 import './screens/Nav.css';
 
 type View = 'battle' | 'log' | 'saves';
@@ -112,6 +113,7 @@ function Shell() {
 export default function App() {
   return (
     <BattleProvider>
+      <NativeBack />
       <Shell />
     </BattleProvider>
   );
