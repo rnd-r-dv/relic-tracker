@@ -98,12 +98,30 @@ try {
  * exactly the hole this guard exists to close.
  */
 gradle.taskGraph.whenReady { graph ->
-    // Match only tasks that actually package a release artifact. A bare substring
-    // match on "release" over-fires: `./gradlew test` pulls in testReleaseUnitTest
-    // and `check` pulls in lintVitalRelease, neither of which signs or packages
-    // anything, so an uncredentialed test run would hard-fail for no reason.
+    // Match only tasks that actually package or sign a release artifact. A bare
+    // substring match on "release" over-fires: `./gradlew test` pulls in
+    // testReleaseUnitTest and `check` pulls in lintVitalRelease, neither of which
+    // signs or packages anything, so an uncredentialed test run would hard-fail
+    // for no reason.
+    //
+    // The `Release$` anchor alone is not enough either: AGP's `signReleaseBundle`
+    // (the task that actually signs the app bundle, writing
+    // build/outputs/bundle/release/app-release.aab) ends in "Bundle", not
+    // "Release", so a first pass at relaxing the anchor to `.*Release.*$` was
+    // tried and rejected — it also swept up compile-time intermediates that are
+    // in the `:app` project and merely contain "Release" in their name, such as
+    // `packageReleaseResources` and `bundleReleaseClassesToRuntimeJar`/
+    // `CompileJar`. Those are pulled into the graph by a plain `./gradlew test`
+    // (compiling the release unit tests requires compiling the release main
+    // sourceset first) and neither packages nor signs anything, so that version
+    // reintroduced the exact over-firing this guard was narrowed to fix. Instead,
+    // `signReleaseBundle` is matched by an explicit literal alongside the
+    // strict `Release$`-anchored prefix match, which already correctly excludes
+    // `packageReleaseBundle` (an unsigned intermediate `.aab`, not the signing
+    // step) as well as those compile-time intermediates.
     def buildsRelease = graph.allTasks.any {
-        it.project == project && it.name ==~ /^(assemble|bundle|package).*Release$/
+        it.project == project &&
+            (it.name ==~ /^(assemble|bundle|package).*Release$/ || it.name == 'signReleaseBundle')
     }
     if (buildsRelease && !signingProp('RELICFIGHTER_STORE_FILE', 'ANDROID_KEYSTORE_PATH')) {
         throw new GradleException(
