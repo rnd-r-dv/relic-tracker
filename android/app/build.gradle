@@ -47,14 +47,6 @@ android {
                 storePassword storePass
                 keyAlias signingProp('RELICFIGHTER_KEY_ALIAS', 'ANDROID_KEY_ALIAS')
                 keyPassword signingProp('RELICFIGHTER_KEY_PASSWORD', 'ANDROID_KEY_PASSWORD') ?: storePass
-            } else if (gradle.startParameter.taskNames.any { it.toLowerCase().contains('release') }) {
-                // An empty signing config does not fail the build — AGP simply skips
-                // signing and emits app-release-unsigned.apk. GitHub Actions maps a
-                // missing or misspelled secret to an empty string, which is falsy here,
-                // so without this the pipeline goes green and ships an unsigned APK.
-                throw new GradleException(
-                    'release signing requires RELICFIGHTER_STORE_FILE (local, in ' +
-                    '~/.gradle/gradle.properties) or ANDROID_KEYSTORE_PATH (CI)')
             }
         }
     }
@@ -94,4 +86,24 @@ try {
     }
 } catch(Exception e) {
     logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
+
+/**
+ * Fails a credential-less release build instead of silently emitting an unsigned APK.
+ *
+ * This inspects the RESOLVED task graph rather than `gradle.startParameter.taskNames`,
+ * because the command line does not always name the release task: `./gradlew build`
+ * and a bare `./gradlew assemble` both resolve to `assembleRelease` while `taskNames`
+ * holds only `build` or `assemble`. Matching on the command line alone would leave
+ * exactly the hole this guard exists to close.
+ */
+gradle.taskGraph.whenReady { graph ->
+    def buildsRelease = graph.allTasks.any {
+        it.project == project && it.name.toLowerCase().contains('release')
+    }
+    if (buildsRelease && !signingProp('RELICFIGHTER_STORE_FILE', 'ANDROID_KEYSTORE_PATH')) {
+        throw new GradleException(
+            'release signing requires RELICFIGHTER_STORE_FILE (local, in ' +
+            '~/.gradle/gradle.properties) or ANDROID_KEYSTORE_PATH (CI)')
+    }
 }
