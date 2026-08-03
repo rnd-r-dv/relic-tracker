@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { mkdtempSync, mkdirSync, writeFileSync, cpSync, rmSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { versionCode } from './sync-version.mjs';
 
 // Not `new URL('./sync-version.mjs', import.meta.url)`: under the jsdom test
@@ -9,8 +11,7 @@ import { versionCode } from './sync-version.mjs';
 // the document's base (http://localhost:3000) rather than the `file:` base
 // passed in, so that construction silently produces an http: URL instead.
 const thisDir = dirname(fileURLToPath(import.meta.url));
-const scriptPath = join(thisDir, 'sync-version.mjs');
-const repoRoot = join(thisDir, '..');
+const scriptSource = join(thisDir, 'sync-version.mjs');
 
 describe('versionCode', () => {
   it('encodes each component into its own decimal band', () => {
@@ -44,10 +45,48 @@ describe('versionCode', () => {
 
 describe('CLI guard', () => {
   it('runs the sync and prints a confirmation line when invoked as a subprocess', () => {
-    const stdout = execFileSync(process.execPath, [scriptPath], {
-      cwd: repoRoot,
-      encoding: 'utf8',
-    });
-    expect(stdout).toMatch(/^synced version \d+\.\d+\.\d+ \(versionCode \d+\)\n$/);
+    // Runs against an isolated scratch copy, never the real checkout: sync()
+    // has side effects (it (re)writes android/version.properties and
+    // src-tauri/tauri.conf.json), and pointing this at the repo's own tree
+    // would rewrite tracked files on every `npm test` the moment
+    // package.json's version diverges from what's already generated there —
+    // e.g. right after `npm version patch`, before the next sync runs.
+    //
+    // The scratch directory's name deliberately contains a space, and the
+    // script is copied there (not run from its real location) so the copy's
+    // own path carries that space. The bug this test guards against
+    // (`file://${argv[1]}` compared against a percent-encoded
+    // `import.meta.url`) only reproduces when the invoked script's path
+    // needs URL-encoding. This checkout happens to live under "Local
+    // Storage" today, so running the script in place would catch the bug
+    // here — but CI's checkout path (`/home/runner/work/...`) has no space,
+    // so without synthesizing one this test would pass under the old,
+    // broken guard on CI.
+    // Resolve tmpdir() to its real path *before* creating the scratch dir
+    // inside it: on macOS, os.tmpdir() returns a path under /var, which is a
+    // symlink to /private/var. Node's ESM loader reports import.meta.url via
+    // the realpath, while process.argv[1] stays as whatever path was passed
+    // on the command line — so if the scratch dir lived under the symlinked
+    // path, the two would disagree for a reason unrelated to the bug this
+    // test targets.
+    const scratchParent = mkdtempSync(join(realpathSync(tmpdir()), 'sync-version-test-'));
+    const scratchRepo = join(scratchParent, 'repo with a space');
+    mkdirSync(scratchRepo);
+    try {
+      writeFileSync(
+        join(scratchRepo, 'package.json'),
+        JSON.stringify({ type: 'module', version: '9.9.9' }),
+      );
+      const scriptCopy = join(scratchRepo, 'sync-version.mjs');
+      cpSync(scriptSource, scriptCopy);
+
+      const stdout = execFileSync(process.execPath, [scriptCopy], {
+        cwd: scratchRepo,
+        encoding: 'utf8',
+      });
+      expect(stdout).toBe('synced version 9.9.9 (versionCode 90909)\n');
+    } finally {
+      rmSync(scratchParent, { recursive: true, force: true });
+    }
   });
 });
