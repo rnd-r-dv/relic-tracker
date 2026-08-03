@@ -10,6 +10,38 @@ The app is **local-first**: it stores all state in the browser's IndexedDB,
 needs no account, no server and no internet connection to run, and never
 syncs data anywhere. Everything you track stays on the device you're using.
 
+## Install
+
+Downloads are on the [Releases page](../../releases). Each release carries two
+files, named after that release's version number.
+
+### Android
+
+1. Download the APK on the phone — named `relicfighter-<version>.apk`, e.g.
+   `relicfighter-0.2.0.apk` for release v0.2.0.
+2. Open it. Android will say the file came from an unknown source — choose
+   **Settings**, enable installing from this source, then go back and tap
+   **Install**.
+3. The app appears as **Relicfighter**.
+
+Updates install straight over the top; saved battles are kept.
+
+### Windows
+
+1. Download the installer — named `Relicfighter_<version>_x64-setup.exe`,
+   e.g. `Relicfighter_0.2.0_x64-setup.exe` for release v0.2.0.
+2. Run it. Windows will show **"Windows protected your PC"** because the
+   installer is not code-signed — a certificate costs a few hundred dollars a
+   year and is not worth it here. Click **More info**, then **Run anyway**.
+3. Follow the installer. The app appears in the Start Menu as **Relicfighter**.
+
+### A note on saved battles
+
+Each install keeps its own battles. The website, the Android app and the
+Windows app do not share data, and there is no account or sync — a battle
+started on the phone is not visible on the PC. This is deliberate: the tracker
+works with no network at all.
+
 ## Getting started
 
 Requires Node.js 22 or later.
