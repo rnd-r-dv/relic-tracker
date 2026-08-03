@@ -14,7 +14,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "version": "node scripts/sync-version.mjs && git add android/version.properties src-tauri/tauri.conf.json"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.1",
