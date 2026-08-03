@@ -4,6 +4,7 @@ import { BattleScreen } from './screens/BattleScreen';
 import { SetupScreen } from './screens/SetupScreen';
 import { LogScreen } from './screens/LogScreen';
 import { SavesScreen } from './screens/SavesScreen';
+import { useBackHandler } from './native/useBackHandler';
 import './screens/Nav.css';
 
 type View = 'battle' | 'log' | 'saves';
@@ -45,6 +46,14 @@ function Shell() {
   // drop the player out of the battle in front of them, and the only way
   // back is through Saves — worth one deliberate tap.
   const [confirmingNew, setConfirmingNew] = useState(false);
+
+  // Runs only if BattleScreen declined the press, so any open sheet has
+  // already had its chance. Never exits the app — NativeBack owns that.
+  useBackHandler(() => {
+    if (confirmingNew) { setConfirmingNew(false); return true; }
+    if (view !== 'battle') { setView('battle'); return true; }
+    return false;
+  });
 
   // With no live battle, Battle and Log have nothing to render, so the
   // 'battle' view falls back to setup. Saves stays reachable either way:

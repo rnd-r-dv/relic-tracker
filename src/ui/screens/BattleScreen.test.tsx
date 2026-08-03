@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { deleteDB } from 'idb';
 import { BattleProvider, useBattle } from '../state/BattleProvider';
 import { BattleScreen } from './BattleScreen';
 import { DB_NAME } from '../../data/storage';
+import { runBackHandlers, clearBackHandlers } from '../native/backHandlers';
 
 beforeEach(async () => { await deleteDB(DB_NAME); });
 
@@ -151,5 +152,42 @@ describe('BattleScreen', () => {
     const monkey = screen.getByRole('group', { name: /Monkey/ });
     await userEvent.click(within(monkey).getByRole('button', { name: /Monkey/ }));
     expect(layout!.className).toContain('battle-layout--panel');
+  });
+});
+
+describe('back press', () => {
+  beforeEach(() => clearBackHandlers());
+
+  it('closes an open detail sheet instead of leaving the screen', async () => {
+    const user = userEvent.setup();
+    renderBattle();
+
+    await user.click(screen.getAllByRole('button', { name: /Monkey/ })[0]!);
+    expect(screen.getByLabelText(/Monkey detail/)).toBeInTheDocument();
+
+    let consumed = false;
+    act(() => { consumed = runBackHandlers(); });
+
+    expect(consumed).toBe(true);
+    expect(screen.queryByLabelText(/Monkey detail/)).not.toBeInTheDocument();
+  });
+
+  it('closes an open turn-start sheet', async () => {
+    const user = userEvent.setup();
+    renderBattle();
+
+    await user.click(screen.getByRole('button', { name: /End turn/ }));
+    expect(screen.getByRole('button', { name: /^Cancel$/ })).toBeInTheDocument();
+
+    let consumed = false;
+    act(() => { consumed = runBackHandlers(); });
+
+    expect(consumed).toBe(true);
+    expect(screen.queryByRole('button', { name: /^Cancel$/ })).not.toBeInTheDocument();
+  });
+
+  it('declines the press when no sheet is open', () => {
+    renderBattle();
+    expect(runBackHandlers()).toBe(false);
   });
 });

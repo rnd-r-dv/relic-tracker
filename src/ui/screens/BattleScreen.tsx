@@ -6,12 +6,22 @@ import { DetailSheet } from './DetailSheet';
 import { TurnStartSheet } from './TurnStartSheet';
 import { nextTurn } from '../../domain/turnOrder';
 import type { TeamId } from '../../domain/types';
+import { useBackHandler } from '../native/useBackHandler';
 import './BattleScreen.css';
 
 export function BattleScreen() {
   const { state, registry, active, undo, redo, canUndo, canRedo } = useBattle();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [endingTurn, setEndingTurn] = useState(false);
+
+  // Android's hardware back button. The turn-start sheet is checked first
+  // because it is the more destructive one to lose: it holds an in-progress
+  // turn handover with the player's per-step edits.
+  useBackHandler(() => {
+    if (endingTurn) { setEndingTurn(false); return true; }
+    if (selectedId !== null) { setSelectedId(null); return true; }
+    return false;
+  });
 
   if (!state || !active) return null;
 

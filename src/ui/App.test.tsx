@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { deleteDB } from 'idb';
 import App from './App';
@@ -10,6 +10,7 @@ import { createBattle } from '../domain/setup';
 import { createRegistry } from '../domain/registry';
 import { BUILTIN_CHARACTERS } from '../data/builtins/characters';
 import { BUILTIN_EFFECTS } from '../data/builtins/effects';
+import { runBackHandlers, clearBackHandlers } from './native/backHandlers';
 
 beforeEach(async () => { await deleteDB(DB_NAME); });
 
@@ -174,6 +175,43 @@ describe('App', () => {
     expect(screen.getByText('Saved battles')).toBeInTheDocument();
     expect(screen.queryByText(/moves$/)).toBeNull();
     quiet.mockRestore();
+  });
+});
+
+describe('back press navigation', () => {
+  beforeEach(() => clearBackHandlers());
+
+  it('returns to the battle view from the log', async () => {
+    const user = userEvent.setup();
+    await beginBattle();
+
+    await user.click(screen.getByRole('button', { name: 'Log' }));
+    expect(screen.getByRole('button', { name: 'Log' })).toHaveAttribute('aria-current', 'page');
+
+    let consumed = false;
+    act(() => { consumed = runBackHandlers(); });
+
+    expect(consumed).toBe(true);
+    expect(await screen.findByRole('button', { name: /End turn/ })).toBeInTheDocument();
+  });
+
+  it('cancels a pending new-battle confirmation', async () => {
+    const user = userEvent.setup();
+    await beginBattle();
+
+    await user.click(screen.getByRole('button', { name: 'New battle' }));
+    expect(screen.getByRole('button', { name: 'Confirm new battle' })).toBeInTheDocument();
+
+    let consumed = false;
+    act(() => { consumed = runBackHandlers(); });
+
+    expect(consumed).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Confirm new battle' })).not.toBeInTheDocument();
+  });
+
+  it('declines the press on the bare battle view', async () => {
+    await beginBattle();
+    expect(runBackHandlers()).toBe(false);
   });
 });
 
