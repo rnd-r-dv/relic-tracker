@@ -27,6 +27,11 @@ jobs:
 
       - run: node scripts/sync-version.mjs
 
+      - name: Verify the version sync took effect
+        run: |
+          VERSION=$(jq -r .version package.json)
+          grep -qx "versionName=$VERSION" android/version.properties
+
       - name: Check the tag matches package.json
         if: github.ref_type == 'tag'
         run: test "v$(jq -r .version package.json)" = "$GITHUB_REF_NAME"
@@ -50,12 +55,28 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
 
       - name: Verify the web bundle is inside the APK
+        # No `shell: bash` on this step, on purpose: the default shell for a
+        # `run` step omits `pipefail`, so each `unzip -l ... | grep -q ...`
+        # below is only checked on grep's exit status. Adding `shell: bash`
+        # switches to `bash --noprofile --norc -eo pipefail {0}`, which would
+        # turn unzip's SIGPIPE (grep exits the moment it finds its match,
+        # before unzip finishes writing) into a 141 failure on a perfectly
+        # good APK.
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
           test -f "$APK"
           test "$(stat -c%s "$APK")" -gt 500000
           unzip -l "$APK" | grep -q 'assets/public/index.html'
           unzip -l "$APK" | grep -qE 'assets/public/assets/.*\.js'
+
+          # Confirm the APK itself (not just version.properties) carries the
+          # versionName that package.json declares. aapt2's exact path
+          # depends on which build-tools version the runner installed, so
+          # resolve it rather than hardcoding one.
+          VERSION=$(jq -r .version package.json)
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n1)
+          test -n "$AAPT2"
+          "$AAPT2" dump badging "$APK" | grep -q "versionName='$VERSION'"
 
       - name: Name the APK after the release
         run: |
