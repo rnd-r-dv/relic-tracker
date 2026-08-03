@@ -1,5 +1,16 @@
 import { describe, it, expect } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
 import { versionCode } from './sync-version.mjs';
+
+// Not `new URL('./sync-version.mjs', import.meta.url)`: under the jsdom test
+// environment, the global `URL` is jsdom's and resolves relative URLs against
+// the document's base (http://localhost:3000) rather than the `file:` base
+// passed in, so that construction silently produces an http: URL instead.
+const thisDir = dirname(fileURLToPath(import.meta.url));
+const scriptPath = join(thisDir, 'sync-version.mjs');
+const repoRoot = join(thisDir, '..');
 
 describe('versionCode', () => {
   it('encodes each component into its own decimal band', () => {
@@ -28,5 +39,15 @@ describe('versionCode', () => {
     expect(() => versionCode('1.0')).toThrow(/three/);
     expect(() => versionCode('1.0.0-beta.1')).toThrow(/three/);
     expect(() => versionCode('')).toThrow(/three/);
+  });
+});
+
+describe('CLI guard', () => {
+  it('runs the sync and prints a confirmation line when invoked as a subprocess', () => {
+    const stdout = execFileSync(process.execPath, [scriptPath], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+    });
+    expect(stdout).toMatch(/^synced version \d+\.\d+\.\d+ \(versionCode \d+\)\n$/);
   });
 });

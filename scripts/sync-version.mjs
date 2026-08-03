@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 /**
  * Android requires versionCode to be an integer that never decreases across
@@ -41,7 +42,7 @@ export function sync({ cwd = process.cwd() } = {}) {
   return { version, code };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { version, code } = sync();
   console.log(`synced version ${version} (versionCode ${code})`);
 }
