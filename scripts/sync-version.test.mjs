@@ -2,9 +2,17 @@ import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { mkdtempSync, mkdirSync, writeFileSync, cpSync, rmSync, realpathSync } from 'node:fs';
+import {
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  cpSync,
+  rmSync,
+  realpathSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { versionCode } from './sync-version.mjs';
+import { versionCode, sync } from './sync-version.mjs';
 
 // Not `new URL('./sync-version.mjs', import.meta.url)`: under the jsdom test
 // environment, the global `URL` is jsdom's and resolves relative URLs against
@@ -12,6 +20,18 @@ import { versionCode } from './sync-version.mjs';
 // passed in, so that construction silently produces an http: URL instead.
 const thisDir = dirname(fileURLToPath(import.meta.url));
 const scriptSource = join(thisDir, 'sync-version.mjs');
+
+// Shared by every test that needs a disposable repo to run sync() against:
+// resolve tmpdir() to its real path *before* creating anything inside it (on
+// macOS, os.tmpdir() is under /var, a symlink to /private/var, which matters
+// for the CLI-guard test below), then create `<dirName>` inside a fresh
+// mkdtemp parent so cleanup is a single rmSync of the parent.
+function makeScratchRepo(dirName) {
+  const scratchParent = mkdtempSync(join(realpathSync(tmpdir()), 'sync-version-test-'));
+  const scratchRepo = join(scratchParent, dirName);
+  mkdirSync(scratchRepo);
+  return { scratchParent, scratchRepo };
+}
 
 describe('versionCode', () => {
   it('encodes each component into its own decimal band', () => {
@@ -69,9 +89,7 @@ describe('CLI guard', () => {
     // on the command line — so if the scratch dir lived under the symlinked
     // path, the two would disagree for a reason unrelated to the bug this
     // test targets.
-    const scratchParent = mkdtempSync(join(realpathSync(tmpdir()), 'sync-version-test-'));
-    const scratchRepo = join(scratchParent, 'repo with a space');
-    mkdirSync(scratchRepo);
+    const { scratchParent, scratchRepo } = makeScratchRepo('repo with a space');
     try {
       writeFileSync(
         join(scratchRepo, 'package.json'),
@@ -85,6 +103,62 @@ describe('CLI guard', () => {
         encoding: 'utf8',
       });
       expect(stdout).toBe('synced version 9.9.9 (versionCode 90909)\n');
+    } finally {
+      rmSync(scratchParent, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('sync() file writes', () => {
+  // Task 3's smoke test could not cover these branches: neither android/ nor
+  // src-tauri/ existed in the repo until later tasks created them, so both
+  // existsSync guards in sync() were false and the CLI-guard test above only
+  // ever exercised the no-op path. This is the coverage that was deferred.
+  it('writes android/version.properties with exactly the keys build.gradle reads, and rewrites tauri.conf.json without disturbing its other keys', () => {
+    const { scratchParent, scratchRepo } = makeScratchRepo('repo');
+    try {
+      writeFileSync(
+        join(scratchRepo, 'package.json'),
+        JSON.stringify({ type: 'module', version: '1.2.3' }),
+      );
+      mkdirSync(join(scratchRepo, 'android'));
+      mkdirSync(join(scratchRepo, 'src-tauri'));
+
+      // A minimal but realistic tauri.conf.json — enough sibling keys of
+      // varying shape (string, nested object) to catch a rewrite that
+      // clobbers anything beyond `.version`.
+      const tauriConfPath = join(scratchRepo, 'src-tauri', 'tauri.conf.json');
+      const originalConf = {
+        $schema: 'https://schema.tauri.app/config/2',
+        productName: 'Relicfighter',
+        version: '0.0.0',
+        identifier: 'com.rndrdv.relicfighter',
+        build: {
+          frontendDist: '../dist',
+        },
+      };
+      writeFileSync(tauriConfPath, `${JSON.stringify(originalConf, null, 2)}\n`);
+
+      const result = sync({ cwd: scratchRepo });
+      expect(result).toEqual({ version: '1.2.3', code: versionCode('1.2.3') });
+
+      // android/app/build.gradle reads these two exact property names via
+      // `versionProps.getProperty('versionCode' | 'versionName')` — pin the
+      // literal file contents so a future rename of either key is caught
+      // here rather than as a broken Gradle build.
+      const propsContent = readFileSync(join(scratchRepo, 'android', 'version.properties'), 'utf8');
+      expect(propsContent).toBe(`versionName=1.2.3\nversionCode=${versionCode('1.2.3')}\n`);
+
+      // tauri.conf.json must still be valid JSON, with .version updated —
+      // and, the case that actually matters, every sibling key untouched.
+      // Asserting only `.version` would pass even if the rewrite replaced
+      // the whole file with `{"version": "1.2.3"}`.
+      const conf = JSON.parse(readFileSync(tauriConfPath, 'utf8'));
+      expect(conf.version).toBe('1.2.3');
+      expect(conf.$schema).toBe(originalConf.$schema);
+      expect(conf.productName).toBe(originalConf.productName);
+      expect(conf.identifier).toBe(originalConf.identifier);
+      expect(conf.build).toEqual(originalConf.build);
     } finally {
       rmSync(scratchParent, { recursive: true, force: true });
     }
