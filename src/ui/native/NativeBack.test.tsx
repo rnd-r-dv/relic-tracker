@@ -15,6 +15,7 @@ const { NativeBack } = await import('./NativeBack');
 async function mountAndCaptureHandler() {
   render(<NativeBack />);
   await vi.waitFor(() => expect(addListener).toHaveBeenCalled());
+  expect(addListener).toHaveBeenCalledWith('backButton', expect.any(Function));
   return addListener.mock.calls[0]![1] as () => void;
 }
 

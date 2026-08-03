@@ -11,6 +11,10 @@ android/capacitor-cordova-android-plugins/
 src-tauri/target/
 graphify-out/
 
+# Keystores must never be committed, from anywhere in the repo.
+*.jks
+*.keystore
+
 # Logs
 logs
 *.log

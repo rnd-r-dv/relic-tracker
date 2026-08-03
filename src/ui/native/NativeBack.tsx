@@ -8,9 +8,12 @@ import { runBackHandlers } from './backHandlers';
  * an in-progress turn handover without warning. Here the registered handlers
  * get first refusal and the app exits only when every one of them declines.
  *
- * Both imports are dynamic so the browser and PWA bundles never load
- * Capacitor at all, and so the module is absent from the graph on a platform
- * where `isNativePlatform()` is false.
+ * Both imports are dynamic, but that only keeps the chunks separate — it does
+ * not stop them loading. `@capacitor/core` is fetched and evaluated on every
+ * platform, including the browser and PWA builds; it stays inert there
+ * because `isNativePlatform()` is false, so `@capacitor/app` is never
+ * fetched. Its chunk is still precached by the service worker (it is a
+ * reachable import in the module graph), but it is never executed off-device.
  */
 export function NativeBack() {
   useEffect(() => {
