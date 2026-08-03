@@ -98,8 +98,12 @@ try {
  * exactly the hole this guard exists to close.
  */
 gradle.taskGraph.whenReady { graph ->
+    // Match only tasks that actually package a release artifact. A bare substring
+    // match on "release" over-fires: `./gradlew test` pulls in testReleaseUnitTest
+    // and `check` pulls in lintVitalRelease, neither of which signs or packages
+    // anything, so an uncredentialed test run would hard-fail for no reason.
     def buildsRelease = graph.allTasks.any {
-        it.project == project && it.name.toLowerCase().contains('release')
+        it.project == project && it.name ==~ /^(assemble|bundle|package).*Release$/
     }
     if (buildsRelease && !signingProp('RELICFIGHTER_STORE_FILE', 'ANDROID_KEYSTORE_PATH')) {
         throw new GradleException(
