@@ -104,7 +104,13 @@ export function BattleProvider({ children }: { children: ReactNode }) {
       const id = await getLastOpened();
       if (!id) return;
       const restored = await loadSession(id);
-      if (restored) setSession(restored);
+      // Resume only into an empty provider. Both reads above are async, so a
+      // battle can be started — or actions dispatched into one — while they
+      // are still in flight, and a plain `setSession(restored)` would replace
+      // that live battle with whatever was last on disk, silently discarding
+      // the actions taken in between. Auto-resume exists to fill a void, never
+      // to overwrite the battle in front of the player.
+      if (restored) setSession((current) => current ?? restored);
     })().catch(reportStorageError);
   }, [reportStorageError]);
 
