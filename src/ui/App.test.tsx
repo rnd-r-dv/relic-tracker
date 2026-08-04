@@ -18,6 +18,9 @@ const beginBattle = async () => {
   render(<App />);
   // Wait for the roster to load so the setup selects have options.
   await screen.findAllByRole('option');
+  // The new default leads with Tek Sniper; these tests need Monkey active
+  // first, so lead the player band with Monkey instead.
+  await userEvent.selectOptions(screen.getByLabelText('Your band slot 1'), 'monkey');
   await userEvent.click(await screen.findByRole('button', { name: 'Begin battle' }));
 };
 

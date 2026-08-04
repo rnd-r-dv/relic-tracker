@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BattleProvider, useBattle } from './state/BattleProvider';
+import { RosterProvider } from './state/RosterProvider';
 import { BattleScreen } from './screens/BattleScreen';
 import { SetupScreen } from './screens/SetupScreen';
 import { LogScreen } from './screens/LogScreen';
@@ -113,8 +114,10 @@ function Shell() {
 export default function App() {
   return (
     <BattleProvider>
-      <NativeBack />
-      <Shell />
+      <RosterProvider>
+        <NativeBack />
+        <Shell />
+      </RosterProvider>
     </BattleProvider>
   );
 }
