@@ -1,4 +1,4 @@
-import { describe, it, expect, test } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import {
   createSession, apply, undo, redo, canUndo, canRedo, replay, currentState,
 } from './session';
@@ -91,11 +91,11 @@ describe('battle log', () => {
   });
 });
 
-test('replays against its own snapshot, not a later edit of the roster', () => {
-  const s = apply(start(), { type: 'useAbility', combatantId: 'p1', abilityId: 'banana-throw' });
-  const before = currentState(s).combatants.find((c) => c.id === 'p1')!.cooldowns['banana-throw'];
-
-  // Edit the live roster the way the editor will: same id, different cooldown.
+describe('roster snapshots', () => {
+  // A roster that DIFFERS from the builtins, which is the whole point: every
+  // other session in this suite snapshots the builtins, so none of them can
+  // tell a snapshot read apart from a live-roster read. Banana Throw costs 9
+  // turns here and 2 in the builtins.
   const edited: RosterData = {
     characters: BUILTIN_CHARACTERS.map((c) => (c.id === 'monkey'
       ? { ...c, abilities: c.abilities.map((a) => (a.id === 'banana-throw' ? { ...a, cooldown: 9 } : a)) }
@@ -103,8 +103,35 @@ test('replays against its own snapshot, not a later edit of the roster', () => {
     effects: BUILTIN_EFFECTS,
   };
 
-  // The session predates the edit, so its snapshot must be untouched by it.
-  expect(edited.characters.find((c) => c.id === 'monkey')!.abilities
-    .find((a) => a.id === 'banana-throw')!.cooldown).toBe(9);
-  expect(currentState(s).combatants.find((c) => c.id === 'p1')!.cooldowns['banana-throw']).toBe(before);
+  const startEdited = () => createSession(createBattle({
+    id: 'b2', name: 'Edited',
+    picks: [
+      { characterId: 'monkey', team: 'player', slot: 1 },
+      { characterId: 'void-reaper', team: 'enemy', slot: 1 },
+    ],
+  }, createRegistry(edited.characters, edited.effects), 0), edited);
+
+  it('replays using the snapshot definitions, not the builtins', () => {
+    const s = apply(startEdited(), { type: 'useAbility', combatantId: 'p1', abilityId: 'banana-throw' });
+    expect(currentState(s).combatants.find((c) => c.id === 'p1')!.cooldowns['banana-throw']).toBe(9);
+  });
+
+  it('describes the log with the snapshot names, not the builtin ones', () => {
+    const renamed: RosterData = {
+      characters: edited.characters.map((c) => (c.id === 'monkey' ? { ...c, name: 'Gorilla' } : c)),
+      effects: edited.effects,
+    };
+    const battle = createBattle({
+      id: 'b3', name: 'Renamed',
+      picks: [
+        { characterId: 'monkey', team: 'player', slot: 1 },
+        { characterId: 'void-reaper', team: 'enemy', slot: 1 },
+      ],
+    }, createRegistry(renamed.characters, renamed.effects), 0);
+
+    const s = apply(createSession(battle, renamed),
+      { type: 'damage', combatantId: 'e1', amount: 10, sourceId: 'p1' });
+
+    expect(replay(s).log[0]!.text).toBe('Gorilla deals 10 damage to Void Reaper');
+  });
 });
