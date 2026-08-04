@@ -1,12 +1,11 @@
-import { openDB, type IDBPDatabase } from 'idb';
+import { BATTLES, META, QUARANTINE, db } from './db';
 import { SCHEMA_VERSION } from '../domain/version';
 import type { BattleSession } from '../domain/session';
+import type { RosterData } from '../domain/roster';
+import { BUILTIN_CHARACTERS } from './builtins/characters';
+import { BUILTIN_EFFECTS } from './builtins/effects';
 
-export const DB_NAME = 'relicfighter';
-const DB_VERSION = 1;
-const BATTLES = 'battles';
-const QUARANTINE = 'quarantine';
-const META = 'meta';
+export { DB_NAME } from './db';
 
 interface BattleRecord {
   id: string;
@@ -16,6 +15,8 @@ interface BattleRecord {
   schemaVersion: number;
   initial: BattleSession['initial'];
   actions: BattleSession['actions'];
+  /** Absent on version-1 records; supplied by migration on read. */
+  roster?: RosterData;
 }
 
 export interface SaveSummary {
@@ -23,34 +24,6 @@ export interface SaveSummary {
   name: string;
   updatedAt: number;
   round: number;
-}
-
-let dbPromise: Promise<IDBPDatabase> | null = null;
-
-function db(): Promise<IDBPDatabase> {
-  if (!dbPromise) {
-    dbPromise = openDB(DB_NAME, DB_VERSION, {
-      upgrade(database) {
-        if (!database.objectStoreNames.contains(BATTLES)) database.createObjectStore(BATTLES, { keyPath: 'id' });
-        if (!database.objectStoreNames.contains(QUARANTINE)) database.createObjectStore(QUARANTINE, { keyPath: 'id' });
-        if (!database.objectStoreNames.contains(META)) database.createObjectStore(META);
-      },
-    }).then((database) => {
-      // Close on external delete/upgrade attempts (e.g. `deleteDB` in tests) so
-      // they can proceed instead of blocking forever on this open connection.
-      database.onversionchange = () => {
-        database.close();
-        dbPromise = null;
-      };
-      return database;
-    }).catch((error: unknown) => {
-      // Don't cache a failed open — a transient failure (quota, browser storage
-      // restrictions, etc.) must not permanently poison every later call.
-      dbPromise = null;
-      throw error;
-    });
-  }
-  return dbPromise;
 }
 
 export async function saveSession(
@@ -64,15 +37,31 @@ export async function saveSession(
     schemaVersion: SCHEMA_VERSION,
     initial: session.initial,
     actions: session.actions,
+    roster: session.roster,
   };
   await (await db()).put(BATTLES, record);
 }
 
+const hasRoster = (value: unknown): value is RosterData => {
+  if (typeof value !== 'object' || value === null) return false;
+  const r = value as Partial<RosterData>;
+  return Array.isArray(r.characters) && Array.isArray(r.effects);
+};
+
+/**
+ * Structural check, deliberately version-tolerant.
+ *
+ * A record that fails this is quarantined and deleted, so version 1 must be
+ * accepted here: those are real saved battles from v0.1.0 and v0.2.0, and
+ * they are migrated on read rather than thrown away. Only the roster
+ * requirement varies by version.
+ */
 function isValid(record: unknown): record is BattleRecord {
   if (typeof record !== 'object' || record === null) return false;
   const r = record as Partial<BattleRecord>;
+  if (r.schemaVersion !== 1 && r.schemaVersion !== SCHEMA_VERSION) return false;
+  if (r.schemaVersion === SCHEMA_VERSION && !hasRoster(r.roster)) return false;
   return (
-    r.schemaVersion === SCHEMA_VERSION &&
     typeof r.id === 'string' &&
     typeof r.name === 'string' &&
     Array.isArray(r.actions) &&
@@ -92,7 +81,17 @@ export async function loadSession(id: string): Promise<BattleSession | null> {
     return null;
   }
 
-  return { initial: record.initial, actions: record.actions, undone: [] };
+  // A version-1 record was played against the builtins, because that is all
+  // there was. Adopting them as its snapshot is not a guess — it is exactly
+  // what that battle was played under.
+  const roster: RosterData = record.roster
+    ?? { characters: BUILTIN_CHARACTERS, effects: BUILTIN_EFFECTS };
+
+  if (record.schemaVersion !== SCHEMA_VERSION) {
+    await database.put(BATTLES, { ...record, schemaVersion: SCHEMA_VERSION, roster });
+  }
+
+  return { initial: record.initial, actions: record.actions, undone: [], roster };
 }
 
 export async function listSaves(): Promise<SaveSummary[]> {
@@ -131,4 +130,9 @@ export async function listQuarantine(): Promise<{ id: string; payload: unknown }
 /** Test seam: writes an unvalidated record so quarantine behaviour can be exercised. */
 export async function _writeRawForTests(id: string, payload: unknown): Promise<void> {
   await (await db()).put(BATTLES, { ...(payload as object), id });
+}
+
+/** Test seam: reads the stored record without validation or migration. */
+export async function _readRawForTests(id: string): Promise<unknown> {
+  return (await db()).get(BATTLES, id);
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, test } from 'vitest';
 import {
   createSession, apply, undo, redo, canUndo, canRedo, replay, currentState,
 } from './session';
@@ -6,8 +6,10 @@ import { createBattle } from './setup';
 import { createRegistry } from './registry';
 import { BUILTIN_CHARACTERS } from '../data/builtins/characters';
 import { BUILTIN_EFFECTS } from '../data/builtins/effects';
+import type { RosterData } from './roster';
 
 const registry = createRegistry(BUILTIN_CHARACTERS, BUILTIN_EFFECTS);
+const roster: RosterData = { characters: BUILTIN_CHARACTERS, effects: BUILTIN_EFFECTS };
 
 const start = () => createSession(createBattle({
   id: 'b1', name: 'Skirmish',
@@ -17,10 +19,10 @@ const start = () => createSession(createBattle({
     { characterId: 'void-reaper', team: 'enemy', slot: 1 },
     { characterId: 'ember-dragon', team: 'enemy', slot: 2 },
   ],
-}, registry, 0));
+}, registry, 0), roster);
 
 const hpOf = (session: ReturnType<typeof start>, id: string) =>
-  currentState(session, registry).combatants.find((c) => c.id === id)!.hp;
+  currentState(session).combatants.find((c) => c.id === id)!.hp;
 
 describe('undo and redo', () => {
   it('derives state by replaying recorded actions', () => {
@@ -43,11 +45,11 @@ describe('undo and redo', () => {
 
   it('reproduces state exactly after a full undo cycle', () => {
     let s = start();
-    const before = currentState(s, registry);
+    const before = currentState(s);
     s = apply(s, { type: 'useAbility', combatantId: 'p1', abilityId: 'tail-throw' });
     s = apply(s, { type: 'endTurn', steps: [] });
     s = undo(undo(s));
-    expect(currentState(s, registry)).toEqual(before);
+    expect(currentState(s)).toEqual(before);
   });
 
   it('drops the redo stack once a new action is recorded', () => {
@@ -73,7 +75,7 @@ describe('battle log', () => {
     s = apply(s, { type: 'addEffect', combatantId: 'e1', effectId: 'slippery', stacks: 1, casterId: 'p1' });
     s = apply(s, { type: 'endTurn', steps: [] });
 
-    expect(replay(s, registry).log).toEqual([
+    expect(replay(s).log).toEqual([
       { index: 0, round: 1, text: 'Monkey uses Banana Throw' },
       { index: 1, round: 1, text: 'Monkey deals 20 damage to Void Reaper' },
       { index: 2, round: 1, text: 'Void Reaper suffers Slippery ×1' },
@@ -84,7 +86,25 @@ describe('battle log', () => {
   it('describes defeats and revivals', () => {
     let s = apply(start(), { type: 'damage', combatantId: 'e1', amount: 999 });
     s = apply(s, { type: 'setAlive', combatantId: 'e1', alive: true, hp: 36 });
-    const texts = replay(s, registry).log.map((l) => l.text);
+    const texts = replay(s).log.map((l) => l.text);
     expect(texts).toEqual(['Void Reaper takes 999 damage', 'Void Reaper is revived at 36 HP']);
   });
+});
+
+test('replays against its own snapshot, not a later edit of the roster', () => {
+  const s = apply(start(), { type: 'useAbility', combatantId: 'p1', abilityId: 'banana-throw' });
+  const before = currentState(s).combatants.find((c) => c.id === 'p1')!.cooldowns['banana-throw'];
+
+  // Edit the live roster the way the editor will: same id, different cooldown.
+  const edited: RosterData = {
+    characters: BUILTIN_CHARACTERS.map((c) => (c.id === 'monkey'
+      ? { ...c, abilities: c.abilities.map((a) => (a.id === 'banana-throw' ? { ...a, cooldown: 9 } : a)) }
+      : c)),
+    effects: BUILTIN_EFFECTS,
+  };
+
+  // The session predates the edit, so its snapshot must be untouched by it.
+  expect(edited.characters.find((c) => c.id === 'monkey')!.abilities
+    .find((a) => a.id === 'banana-throw')!.cooldown).toBe(9);
+  expect(currentState(s).combatants.find((c) => c.id === 'p1')!.cooldowns['banana-throw']).toBe(before);
 });

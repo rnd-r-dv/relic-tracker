@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useBattle } from '../state/BattleProvider';
 import { Vine } from '../components/Vine';
+import { loadRoster } from '../../data/roster/store';
+import type { RosterData } from '../../domain/roster';
 import type { TeamId } from '../../domain/types';
 import type { CombatantPick } from '../../domain/setup';
 
@@ -12,14 +14,21 @@ const DEFAULTS: Record<TeamId, string[]> = {
 const TEAM_LABEL: Record<TeamId, string> = { player: 'Your band', enemy: 'Adversaries' };
 
 export function SetupScreen({ onStarted }: { onStarted: () => void }) {
-  const { registry, startBattle } = useBattle();
+  const { startBattle } = useBattle();
   const [name, setName] = useState('Skirmish');
   const [roster, setRoster] = useState<Record<TeamId, string[]>>(DEFAULTS);
+  const [defs, setDefs] = useState<RosterData | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void loadRoster().then((loaded) => { if (alive) setDefs(loaded); });
+    return () => { alive = false; };
+  }, []);
 
   const resize = (team: TeamId, delta: number) =>
     setRoster((current) => {
       const next = [...current[team]];
-      if (delta > 0 && next.length < 3) next.push(registry.characters[next.length % registry.characters.length]!.id);
+      if (delta > 0 && next.length < 3 && defs) next.push(defs.characters[next.length % defs.characters.length]!.id);
       if (delta < 0 && next.length > 1) next.pop();
       return { ...current, [team]: next };
     });
@@ -33,7 +42,9 @@ export function SetupScreen({ onStarted }: { onStarted: () => void }) {
   const begin = () => {
     const picks: CombatantPick[] = (['player', 'enemy'] as TeamId[]).flatMap((team) =>
       roster[team].map((characterId, index) => ({ characterId, team, slot: index + 1 })));
-    startBattle(name.trim() || 'Skirmish', picks);
+    startBattle(name.trim() || 'Skirmish', picks, defs ?? {
+      characters: [], effects: [],
+    });
     onStarted();
   };
 
@@ -65,14 +76,14 @@ export function SetupScreen({ onStarted }: { onStarted: () => void }) {
                 value={characterId}
                 onChange={(e) => choose(team, index, e.target.value)}
               >
-                {registry.characters.map((c) => (
+                {defs?.characters.map((c) => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
             </div>
           ))}
           <div className="battle__history">
-            <button type="button" disabled={roster[team].length >= 3} onClick={() => resize(team, 1)}>
+            <button type="button" disabled={roster[team].length >= 3 || !defs} onClick={() => resize(team, 1)}>
               {team === 'player' ? 'Add ally' : 'Add adversary'}
             </button>
             <button type="button" disabled={roster[team].length <= 1} onClick={() => resize(team, -1)}>

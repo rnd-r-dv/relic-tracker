@@ -6,6 +6,11 @@ import { deleteDB } from 'idb';
 import { BattleProvider, useBattle } from '../state/BattleProvider';
 import { DetailSheet } from './DetailSheet';
 import { DB_NAME } from '../../data/storage';
+import { BUILTIN_CHARACTERS } from '../../data/builtins/characters';
+import { BUILTIN_EFFECTS } from '../../data/builtins/effects';
+import type { RosterData } from '../../domain/roster';
+
+const ROSTER: RosterData = { characters: BUILTIN_CHARACTERS, effects: BUILTIN_EFFECTS };
 
 beforeEach(async () => { await deleteDB(DB_NAME); });
 
@@ -36,7 +41,7 @@ function Harness({ id = 'p1' }: { id?: string }) {
     startBattle('Skirmish', [
       { characterId: 'monkey', team: 'player', slot: 1 },
       { characterId: 'void-reaper', team: 'enemy', slot: 1 },
-    ]);
+    ], ROSTER);
     return null;
   }
   return (
@@ -295,7 +300,7 @@ describe('DetailSheet', () => {
         startBattle('Skirmish', [
           { characterId: 'monkey', team: 'player', slot: 1 },
           { characterId: 'void-reaper', team: 'enemy', slot: 1 },
-        ]);
+        ], ROSTER);
       }, [startBattle]);
 
       if (!state) return null;
@@ -336,7 +341,7 @@ describe('DetailSheet', () => {
         startBattle('Skirmish', [
           { characterId: 'monkey', team: 'player', slot: 1 },
           { characterId: 'void-reaper', team: 'enemy', slot: 1 },
-        ]);
+        ], ROSTER);
         return null;
       }
       return <DetailSheet combatantId="p1" onClose={onClose} />;

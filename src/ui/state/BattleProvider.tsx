@@ -1,10 +1,5 @@
-import {
-  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
-  type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRegistry, type Registry } from '../../domain/registry';
-import { BUILTIN_CHARACTERS } from '../../data/builtins/characters';
-import { BUILTIN_EFFECTS } from '../../data/builtins/effects';
 import { createBattle, type CombatantPick } from '../../domain/setup';
 import {
   apply, canRedo, canUndo, createSession, redo as redoSession,
@@ -12,6 +7,7 @@ import {
 } from '../../domain/session';
 import type { BattleAction } from '../../domain/reducer';
 import type { BattleState, Combatant } from '../../domain/types';
+import type { RosterData } from '../../domain/roster';
 import {
   clearLastOpened, getLastOpened, loadSession, saveSession, setLastOpened,
 } from '../../data/storage';
@@ -25,7 +21,7 @@ interface BattleContextValue {
   log: LogEntry[];
   registry: Registry;
   dispatch(action: BattleAction): void;
-  startBattle(name: string, picks: CombatantPick[]): void;
+  startBattle(name: string, picks: CombatantPick[], roster: RosterData): void;
   /**
    * Opens a stored battle. Resolves `true` only when the session was
    * actually replaced — a missing, unreadable or quarantined record
@@ -67,7 +63,6 @@ export function useBattle(): BattleContextValue {
 }
 
 export function BattleProvider({ children }: { children: ReactNode }) {
-  const registry = useMemo(() => createRegistry(BUILTIN_CHARACTERS, BUILTIN_EFFECTS), []);
   const [session, setSession] = useState<BattleSession | null>(null);
   const resumed = useRef(false);
 
@@ -90,9 +85,16 @@ export function BattleProvider({ children }: { children: ReactNode }) {
   }, []);
   const dismissStorageError = useCallback(() => setStorageError(null), []);
 
-  const derived = useMemo(
-    () => (session ? replay(session, registry) : null),
-    [session, registry],
+  const derived = useMemo(() => (session ? replay(session) : null), [session]);
+
+  // The registry the open battle replays against — its own snapshot. Screens
+  // read names and ability text from this, so a battle always describes
+  // itself with the definitions it was played under.
+  const registry = useMemo(
+    () => (session
+      ? createRegistry(session.roster.characters, session.roster.effects)
+      : createRegistry([], [])),
+    [session],
   );
 
   useEffect(() => {
@@ -138,11 +140,12 @@ export function BattleProvider({ children }: { children: ReactNode }) {
     }
   }, [persistPending]);
 
-  const startBattle = useCallback((name: string, picks: CombatantPick[]) => {
-    const battle = createBattle({ id: `b-${Date.now()}`, name, picks }, registry);
-    setSession(createSession(battle));
+  const startBattle = useCallback((name: string, picks: CombatantPick[], roster: RosterData) => {
+    const registryForSetup = createRegistry(roster.characters, roster.effects);
+    const battle = createBattle({ id: `b-${Date.now()}`, name, picks }, registryForSetup);
+    setSession(createSession(battle, roster));
     void setLastOpened(battle.id).catch(reportStorageError);
-  }, [registry, reportStorageError]);
+  }, [reportStorageError]);
 
   const endSession = useCallback(() => {
     // Flush before dropping the session. The unmount-flush effect above does

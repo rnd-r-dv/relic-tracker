@@ -1,11 +1,18 @@
 import type { BattleState } from './types';
-import type { Registry } from './registry';
+import type { RosterData } from './roster';
+import { createRegistry, type Registry } from './registry';
 import { reduce, type BattleAction } from './reducer';
 
 export interface BattleSession {
   initial: BattleState;
   actions: BattleAction[];
   undone: BattleAction[];
+  /**
+   * The definitions this battle started with. Replay uses these and never the
+   * live roster, so editing or deleting a character can neither rewrite this
+   * battle's history nor make it fail to load.
+   */
+  roster: RosterData;
 }
 
 export interface LogEntry {
@@ -14,9 +21,12 @@ export interface LogEntry {
   text: string;
 }
 
-export function createSession(initial: BattleState): BattleSession {
-  return { initial, actions: [], undone: [] };
+export function createSession(initial: BattleState, roster: RosterData): BattleSession {
+  return { initial, actions: [], undone: [], roster };
 }
+
+const registryFor = (session: BattleSession): Registry =>
+  createRegistry(session.roster.characters, session.roster.effects);
 
 export function apply(session: BattleSession, action: BattleAction): BattleSession {
   return { ...session, actions: [...session.actions, action], undone: [] };
@@ -39,7 +49,8 @@ export function redo(session: BattleSession): BattleSession {
   return { ...session, actions: [...session.actions, next], undone };
 }
 
-export function replay(session: BattleSession, registry: Registry): { state: BattleState; log: LogEntry[] } {
+export function replay(session: BattleSession): { state: BattleState; log: LogEntry[] } {
+  const registry = registryFor(session);
   const log: LogEntry[] = [];
   let state = session.initial;
   session.actions.forEach((action, index) => {
@@ -49,8 +60,8 @@ export function replay(session: BattleSession, registry: Registry): { state: Bat
   return { state, log };
 }
 
-export function currentState(session: BattleSession, registry: Registry): BattleState {
-  return replay(session, registry).state;
+export function currentState(session: BattleSession): BattleState {
+  return replay(session).state;
 }
 
 const nameOf = (state: BattleState, id: string | null | undefined, registry: Registry): string => {

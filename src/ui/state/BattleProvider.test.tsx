@@ -4,7 +4,12 @@ import { deleteDB } from 'idb';
 import { BattleProvider, useBattle } from './BattleProvider';
 import { DB_NAME, getLastOpened, listSaves } from '../../data/storage';
 import * as storage from '../../data/storage';
+import { BUILTIN_CHARACTERS } from '../../data/builtins/characters';
+import { BUILTIN_EFFECTS } from '../../data/builtins/effects';
+import type { RosterData } from '../../domain/roster';
 import type { BattleAction } from '../../domain/reducer';
+
+const ROSTER: RosterData = { characters: BUILTIN_CHARACTERS, effects: BUILTIN_EFFECTS };
 
 beforeEach(async () => {
   await deleteDB(DB_NAME);
@@ -29,7 +34,7 @@ const startBattle = () =>
     control.startBattle('Skirmish', [
       { characterId: 'monkey', team: 'player', slot: 1 },
       { characterId: 'void-reaper', team: 'enemy', slot: 1 },
-    ]);
+    ], ROSTER);
   });
 
 const send = (action: BattleAction) => act(() => control.dispatch(action));

@@ -16,6 +16,8 @@ beforeEach(async () => { await deleteDB(DB_NAME); });
 
 const beginBattle = async () => {
   render(<App />);
+  // Wait for the roster to load so the setup selects have options.
+  await screen.findAllByRole('option');
   await userEvent.click(await screen.findByRole('button', { name: 'Begin battle' }));
 };
 
@@ -30,7 +32,7 @@ const seedSave = async (id: string, name: string) => {
       { characterId: 'void-reaper', team: 'enemy', slot: 1 },
     ],
   }, registry, 0);
-  await saveSession(createSession(battle), { round: 1 }, 0);
+  await saveSession(createSession(battle, { characters: BUILTIN_CHARACTERS, effects: BUILTIN_EFFECTS }), { round: 1 }, 0);
 };
 
 describe('App', () => {

@@ -22,6 +22,8 @@ describe('SetupScreen', () => {
 
   it('adds and removes slots', async () => {
     renderSetup();
+    // Wait for the roster to load so options exist.
+    await screen.findAllByRole('option');
     await userEvent.click(screen.getByRole('button', { name: 'Add ally' }));
     expect(screen.getAllByLabelText(/Your band slot/)).toHaveLength(3);
     await userEvent.click(screen.getByRole('button', { name: 'Remove ally' }));
@@ -36,6 +38,7 @@ describe('SetupScreen', () => {
 
   it('starts a battle with the chosen characters', async () => {
     const onStarted = renderSetup();
+    await screen.findAllByRole('option');
     await userEvent.selectOptions(screen.getByLabelText('Your band slot 1'), 'kai');
     await userEvent.clear(screen.getByLabelText('Battle name'));
     await userEvent.type(screen.getByLabelText('Battle name'), 'Ruins duel');

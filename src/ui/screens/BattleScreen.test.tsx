@@ -6,7 +6,12 @@ import { deleteDB } from 'idb';
 import { BattleProvider, useBattle } from '../state/BattleProvider';
 import { BattleScreen } from './BattleScreen';
 import { DB_NAME } from '../../data/storage';
+import { BUILTIN_CHARACTERS } from '../../data/builtins/characters';
+import { BUILTIN_EFFECTS } from '../../data/builtins/effects';
+import type { RosterData } from '../../domain/roster';
 import { runBackHandlers, clearBackHandlers } from '../native/backHandlers';
+
+const ROSTER: RosterData = { characters: BUILTIN_CHARACTERS, effects: BUILTIN_EFFECTS };
 
 beforeEach(async () => { await deleteDB(DB_NAME); });
 
@@ -20,7 +25,7 @@ const PICKS = [
 function AutoStart() {
   const { state, startBattle } = useBattle();
   if (!state) {
-    startBattle('Skirmish', [...PICKS]);
+    startBattle('Skirmish', [...PICKS], ROSTER);
     return null;
   }
   return <BattleScreen />;
@@ -34,7 +39,7 @@ function AutoStartWithCasualty({ targetId }: { targetId: string }) {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    startBattle('Skirmish', [...PICKS]);
+    startBattle('Skirmish', [...PICKS], ROSTER);
   }, [startBattle]);
 
   useEffect(() => {
