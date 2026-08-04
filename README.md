@@ -42,6 +42,21 @@ Windows app do not share data, and there is no account or sync — a battle
 started on the phone is not visible on the PC. This is deliberate: the tracker
 works with no network at all.
 
+## Editing the cards
+
+The **Roster** tab is where the game itself lives. Characters, their abilities
+and the effects those abilities apply are all editable in the app — no code
+change and no new release.
+
+**Export** writes the whole roster to one JSON file; **Import** replaces the
+roster with the contents of a file. That is how a roster moves from one device
+to another. On Android, Export opens the share sheet, so the file can go
+straight into a chat.
+
+Saved battles are unaffected by any of this. Each battle stores a copy of the
+cards it was played with, so editing or deleting a character never changes or
+breaks a battle already in progress.
+
 ## Getting started
 
 Requires Node.js 22 or later.

@@ -5,11 +5,14 @@ import { BattleScreen } from './screens/BattleScreen';
 import { SetupScreen } from './screens/SetupScreen';
 import { LogScreen } from './screens/LogScreen';
 import { SavesScreen } from './screens/SavesScreen';
+import { RosterScreen } from './screens/RosterScreen';
+import { CharacterEditor } from './screens/CharacterEditor';
+import { EffectEditor } from './screens/EffectEditor';
 import { useBackHandler } from './native/useBackHandler';
 import { NativeBack } from './native/NativeBack';
 import './screens/Nav.css';
 
-type View = 'battle' | 'log' | 'saves';
+type View = 'battle' | 'log' | 'saves' | 'roster';
 
 /**
  * The single place a storage failure becomes visible. `BattleProvider`
@@ -48,11 +51,15 @@ function Shell() {
   // drop the player out of the battle in front of them, and the only way
   // back is through Saves — worth one deliberate tap.
   const [confirmingNew, setConfirmingNew] = useState(false);
+  const [editingCharacter, setEditingCharacter] = useState<string | null>(null);
+  const [showingEffects, setShowingEffects] = useState(false);
 
   // Runs only if BattleScreen declined the press, so any open sheet has
   // already had its chance. Never exits the app — NativeBack owns that.
   useBackHandler(() => {
     if (confirmingNew) { setConfirmingNew(false); return true; }
+    if (editingCharacter) { setEditingCharacter(null); return true; }
+    if (showingEffects) { setShowingEffects(false); return true; }
     if (view !== 'battle') { setView('battle'); return true; }
     return false;
   });
@@ -61,9 +68,14 @@ function Shell() {
   // 'battle' view falls back to setup. Saves stays reachable either way:
   // without it "New battle" would be a one-way door out of the battle the
   // player just left.
-  const showSetup = !state && view !== 'saves';
+  const showSetup = !state && view !== 'saves' && view !== 'roster';
 
-  const go = (target: View) => { setConfirmingNew(false); setView(target); };
+  const go = (target: View) => {
+    setConfirmingNew(false);
+    setEditingCharacter(null);
+    setShowingEffects(false);
+    setView(target);
+  };
 
   return (
     <>
@@ -88,6 +100,10 @@ function Shell() {
           Saves
         </button>
 
+        <button type="button" aria-current={view === 'roster' ? 'page' : undefined} onClick={() => go('roster')}>
+          Roster
+        </button>
+
         {state && (confirmingNew ? (
           <>
             <button
@@ -107,6 +123,15 @@ function Shell() {
       {state && view === 'battle' && <BattleScreen />}
       {state && view === 'log' && <LogScreen />}
       {view === 'saves' && <SavesScreen onOpened={() => setView('battle')} />}
+      {view === 'roster' && editingCharacter && (
+        <CharacterEditor characterId={editingCharacter} onClose={() => setEditingCharacter(null)} />
+      )}
+      {view === 'roster' && !editingCharacter && showingEffects && (
+        <EffectEditor onClose={() => setShowingEffects(false)} />
+      )}
+      {view === 'roster' && !editingCharacter && !showingEffects && (
+        <RosterScreen onEditCharacter={setEditingCharacter} onShowEffects={() => setShowingEffects(true)} />
+      )}
     </>
   );
 }

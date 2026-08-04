@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, within, act } from '@testing-library/react';
+import { render, screen, within, act, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { deleteDB } from 'idb';
 import App from './App';
@@ -217,6 +217,24 @@ describe('back press navigation', () => {
   it('declines the press on the bare battle view', async () => {
     await beginBattle();
     expect(runBackHandlers()).toBe(false);
+  });
+
+  it('reaches the roster and comes back one level at a time on back', async () => {
+    render(<App />);
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Roster' }));
+    await screen.findByRole('heading', { name: 'Roster' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Edit Monkey' }));
+    await screen.findByDisplayValue('Monkey');
+
+    // Back leaves the editor for the list, not the app.
+    expect(runBackHandlers()).toBe(true);
+    await screen.findByRole('heading', { name: 'Roster' });
+
+    // And again leaves the roster for the battle view.
+    expect(runBackHandlers()).toBe(true);
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Roster' })).toBeNull());
   });
 });
 
