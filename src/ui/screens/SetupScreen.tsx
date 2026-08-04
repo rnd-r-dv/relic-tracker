@@ -14,8 +14,14 @@ export function SetupScreen({ onStarted }: { onStarted: () => void }) {
 
   // Defaults come from whatever the roster holds. Hardcoded ids would throw
   // in createBattle the moment the author deleted one of them.
+  //
+  // The empty case is real: RosterProvider reports a failed load and moves on
+  // with an empty roster, so that a dead IndexedDB leaves the app usable
+  // instead of unmounting it. Without this guard `index % 0` is NaN, `ids[NaN]`
+  // is undefined, and Begin battle throws `Unknown character: undefined`.
   const defaults = useMemo((): Record<TeamId, string[]> => {
     const ids = registry.characters.map((c) => c.id);
+    if (ids.length === 0) return { player: [], enemy: [] };
     const pick = (index: number) => ids[index % ids.length]!;
     return { player: [pick(0), pick(1)], enemy: [pick(2), pick(3)] };
   }, [registry]);
@@ -24,18 +30,24 @@ export function SetupScreen({ onStarted }: { onStarted: () => void }) {
   const chosen = picksByTeam ?? defaults;
 
   const resize = (team: TeamId, delta: number) =>
-    setPicksByTeam(() => {
-      const next = [...chosen[team]];
-      if (delta > 0 && next.length < 3) next.push(registry.characters[next.length % registry.characters.length]!.id);
+    setPicksByTeam((prev) => {
+      const src = prev ?? defaults;
+      const next = [...src[team]];
+      if (delta > 0 && next.length < 3 && registry.characters.length > 0) {
+        next.push(registry.characters[next.length % registry.characters.length]!.id);
+      }
       if (delta < 0 && next.length > 1) next.pop();
-      return { ...chosen, [team]: next };
+      return { ...src, [team]: next };
     });
 
   const choose = (team: TeamId, index: number, characterId: string) =>
-    setPicksByTeam(() => ({
-      ...chosen,
-      [team]: chosen[team].map((existing, i) => (i === index ? characterId : existing)),
-    }));
+    setPicksByTeam((prev) => {
+      const src = prev ?? defaults;
+      return {
+        ...src,
+        [team]: src[team].map((existing, i) => (i === index ? characterId : existing)),
+      };
+    });
 
   const begin = () => {
     const picks: CombatantPick[] = (['player', 'enemy'] as TeamId[]).flatMap((team) =>
@@ -45,6 +57,23 @@ export function SetupScreen({ onStarted }: { onStarted: () => void }) {
   };
 
   if (loading) return <div className="screen"><p className="screen__subtitle">Loading roster…</p></div>;
+
+  // No characters means the roster could not be read — the storage banner is
+  // already saying so. Render the reason rather than a form whose only button
+  // cannot work: createBattle rejects an empty team even before it rejects an
+  // unknown character.
+  if (registry.characters.length === 0) {
+    return (
+      <div className="screen">
+        <Vine corner="tl" />
+        <h1 className="screen__title">New battle</h1>
+        <p className="screen__subtitle">
+          The roster could not be read from this device, so there are no
+          characters to choose. Reopening the app usually clears this.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="screen">
