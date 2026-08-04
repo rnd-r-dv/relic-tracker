@@ -36,6 +36,13 @@ describe('transfer', () => {
     });
   });
 
+  test('rejects a non-numeric format version rather than guessing', () => {
+    const text = JSON.stringify({ formatVersion: '1', characters: [], effects: [] });
+    expect(parseRosterFile(text)).toEqual({
+      ok: false, error: 'That file does not look like a roster export.',
+    });
+  });
+
   test('rejects a file that is not a roster at all', () => {
     expect(parseRosterFile('{"hello":"world"}')).toEqual({
       ok: false, error: 'That file does not look like a roster export.',

@@ -25,8 +25,15 @@ describe('exportRosterFile on the web', () => {
   });
 
   test('releases the object URL rather than leaking it', async () => {
-    await exportRosterFile('roster.json', '{"a":1}');
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:fake');
+    vi.useFakeTimers();
+    try {
+      await exportRosterFile('roster.json', '{"a":1}');
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled(); // deferred on purpose
+      vi.advanceTimersByTime(1000);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:fake');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test('leaves no input or anchor behind in the document', async () => {

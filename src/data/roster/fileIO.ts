@@ -31,7 +31,9 @@ function exportViaDownload(filename: string, json: string): void {
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  // Some browsers need the URL alive until the download has actually started;
+  // revoking synchronously after click() can drop the file.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export async function exportRosterFile(filename: string, json: string): Promise<void> {
@@ -57,7 +59,12 @@ export function importRosterFile(): Promise<string | null> {
     input.accept = 'application/json,.json';
     input.style.display = 'none';
 
+    // A browser can fire both 'cancel' and 'change' for one interaction;
+    // settle once so the second callback cannot remove a newer input.
+    let done = false;
     const finish = (value: string | null) => {
+      if (done) return;
+      done = true;
       input.remove();
       resolve(value);
     };

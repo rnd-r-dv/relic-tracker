@@ -58,8 +58,10 @@ function Shell() {
   // already had its chance. Never exits the app — NativeBack owns that.
   useBackHandler(() => {
     if (confirmingNew) { setConfirmingNew(false); return true; }
-    if (editingCharacter) { setEditingCharacter(null); return true; }
-    if (showingEffects) { setShowingEffects(false); return true; }
+    // These are only ever set while view === 'roster' (go() clears them), but
+    // guarding on the view keeps a stray press on another tab well-behaved.
+    if (view === 'roster' && editingCharacter) { setEditingCharacter(null); return true; }
+    if (view === 'roster' && showingEffects) { setShowingEffects(false); return true; }
     if (view !== 'battle') { setView('battle'); return true; }
     return false;
   });

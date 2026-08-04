@@ -50,6 +50,12 @@ export function parseRosterFile(text: string): ParseResult {
       error: 'That file was made by a newer version of the app. Update Relicfighter and try again.',
     };
   }
+  // A non-numeric formatVersion (or NaN from a hand-edited file) is not a
+  // version we can reason about — treat it as not a roster export rather than
+  // guessing, so a future format can never be silently misread.
+  if (file.formatVersion !== undefined && typeof file.formatVersion !== 'number') {
+    return { ok: false, error: 'That file does not look like a roster export.' };
+  }
   if (!Array.isArray(file.characters) || !Array.isArray(file.effects)) {
     return { ok: false, error: 'That file does not look like a roster export.' };
   }
